@@ -1,0 +1,98 @@
+{% extends 'commun/base.html' %}
+{% load static %}
+
+{% block title %}Authentification à deux facteurs{% endblock %}
+
+{% block content %}
+
+    <div class="container d-flex justify-content-center align-items-center min-vh-100">
+
+        <div class="card shadow-lg border-0 rounded-4" style="max-width:550px; width:100%;">
+
+            <div class="card-body p-5">
+
+                <div class="text-center mb-4">
+
+                    <img src="/media/images/LOGO-REDAL.png"
+                         alt="Logo"
+                         width="120"
+                         class="mb-3">
+
+                    <h2 class="fw-bold text-primary">
+                        Authentification à deux facteurs
+                    </h2>
+
+                    <p class="text-muted">
+                        Scannez ce QR Code avec
+                        <strong>Google Authenticator</strong>
+                        ou
+                        <strong>Microsoft Authenticator</strong>.
+                    </p>
+
+                </div>
+
+                <div class="text-center mb-4">
+
+                    <img
+                            src="data:image/png;base64,{{ qr_code }}"
+                            class="img-fluid border rounded p-3 bg-white shadow-sm"
+                            style="max-width:260px;"
+                            alt="QR Code">
+
+                </div>
+
+                <div class="alert alert-info">
+
+                    <strong>Instructions :</strong>
+
+                    <ol class="mb-0 mt-2">
+                        <li>Ouvrez Google Authenticator.</li>
+                        <li>Appuyez sur le bouton <strong>+</strong>.</li>
+                        <li>Choisissez <strong>Scanner un QR Code</strong>.</li>
+                        <li>Scannez le QR Code affiché.</li>
+                        <li>Saisissez le code à 6 chiffres ci-dessous.</li>
+                    </ol>
+
+                </div>
+
+                <form method="post" action="{% url 'verify_otp' %}">
+
+                    {% csrf_token %}
+
+                    <div class="mb-4">
+
+                        <label class="form-label fw-semibold">
+                            Code de vérification
+                        </label>
+
+                        <input
+                                type="text"
+                                name="otp"
+                                maxlength="6"
+                                class="form-control form-control-lg text-center"
+                                placeholder="000000"
+                                required>
+
+                    </div>
+
+                    {% if error %}
+                        <div class="alert alert-danger">
+                            {{ error }}
+                        </div>
+                    {% endif %}
+
+                    <button class="btn btn-primary btn-lg w-100">
+
+                        Vérifier et continuer
+
+                    </button>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    </div>
+
+{% endblock %}

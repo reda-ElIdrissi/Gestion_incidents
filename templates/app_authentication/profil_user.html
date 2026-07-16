@@ -1,0 +1,123 @@
+{% extends 'commun/base.html' %}
+
+{% block title %}Mon Profil{% endblock %}
+
+{% block content %}
+
+    <div class="container mt-4">
+
+        <!-- HEADER -->
+        <div class="card shadow-sm p-4 mb-4 border-0">
+            <div class="d-flex align-items-center">
+
+                <!-- AVATAR -->
+                <div class="me-4">
+                    <div class="bg-dark text-white d-flex justify-content-center align-items-center rounded-circle"
+                         style="width:80px;height:80px;font-size:30px;">
+                        {{ user.username|first|upper }}
+                    </div>
+                </div>
+
+                <!-- INFOS -->
+                <div>
+                    <h4 class="mb-1">{{ user.username }}</h4>
+                    <small class="text-muted">{{ user.email }}</small>
+                    <br>
+                    <span class="badge bg-primary mt-2">
+                    <i class="bi bi-person-fill"></i>💼 Utilisateur
+                </span>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- MESSAGES -->
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-success shadow-sm">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <div class="row g-4">
+
+            <!-- INFOS DETAIL -->
+            <div class="col-md-5">
+                <div class="card shadow-sm h-100 border-0 p-4">
+
+                    <h5 class="mb-3">Informations personnelles</h5>
+
+                    <div class="mb-2">
+                        <strong>Nom :</strong>
+                        <span class="text-muted">{{ user.first_name|default:"-" }}</span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Prénom :</strong>
+                        <span class="text-muted">{{ user.last_name|default:"-" }}</span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Email :</strong>
+                        <span class="text-muted">{{ user.email }}</span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Compte :</strong>
+                        <span class="badge bg-success">Actif</span>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- PASSWORD -->
+            <div class="col-md-7">
+                <div class="card shadow-sm border-0 p-4">
+
+                    <h5 class="mb-3"><i class="bi bi-shield-lock-fill"></i> Sécurité</h5>
+
+                    {% load widget_tweaks %}
+
+                    <form method="post">
+                        {% csrf_token %}
+
+                        <div class="row g-3">
+
+                            <!-- Ancien mdp -->
+                            <div class="col-md-6">
+                                <label class="form-label">Ancien mot de passe</label>
+                                {{ form.old_password|add_class:"form-control w-100" }}
+                            </div>
+
+                            <div class="row"> <!-- Nouveau mdp -->
+                                <div class="col-md-6">
+                                    <label class="form-label">Nouveau mot de passe</label>
+                                    {{ form.new_password1|add_class:"form-control w-100" }}
+                                </div>
+
+                                <!-- Confirmation -->
+                                <div class="col-md-6">
+                                    <label class="form-label">Confirmer</label>
+                                    {{ form.new_password2|add_class:"form-control w-100" }}
+                                </div>
+                            </div>
+                            <!-- Bouton -->
+                            <div class="col-12">
+                                <button class="btn btn-orange w-100 mt-2">
+                                    <i class="bi bi-arrow-clockwise"></i> Mettre à jour
+                                </button>
+                            </div>
+
+                        </div>
+
+                    </form>
+
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+{% endblock %}
