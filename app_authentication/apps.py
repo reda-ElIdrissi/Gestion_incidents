@@ -1,5 +1,6 @@
 from django.apps import AppConfig
 
-
-class AppAuthenticationConfig(AppConfig):
-    name = 'app_authentication'
+class AppAuthentificationConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'app_authentification'
+    verbose_name = 'Authentification Majal'

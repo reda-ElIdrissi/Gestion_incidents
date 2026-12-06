@@ -1,185 +1,216 @@
-from django.contrib.auth import login, logout, authenticate
-from django.core.paginator import Paginator
-from django.shortcuts import get_object_or_404
-import random
-from django.core.mail import send_mail
-from django.http import JsonResponse, Http404, FileResponse
-from django.contrib.auth.models import User
-from django.db.models import Q, Count, Avg
-from django.db.models.functions import TruncMonth
-from .forms import (InscriptionForm, ConnexionForm)
-from django.conf import settings
-from django.shortcuts import render, redirect
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import PasswordChangeForm
-from django.contrib import messages
-from django.contrib.auth import update_session_auth_hash
-import pyotp
-import qrcode
-import io
 import base64
+import io
 
-from .models import UserProfile
+import qrcode
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 
+from .forms import CodeOTPForm, LoginCaptchaForm
+from .models import ProfilA2F
 
+# ── Étape 1 : Login + CAPTCHA ─────────────────────────────────────────────────
 
 
 def login_view(request):
+    """Connexion avec CAPTCHA — redirige vers A2F si activée."""
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+
+    form = LoginCaptchaForm(request.POST or None)
+
     if request.method == "POST":
+        if form.is_valid():
+            username = form.cleaned_data["username"]
+            password = form.cleaned_data["password"]
+            user = authenticate(request, username=username, password=password)
 
-        username = request.POST.get("username")
-        password = request.POST.get("password")
+            if user is not None:
+                if not user.is_active:
+                    messages.error(request, "Ce compte est désactivé.")
+                    return render(
+                        request, "app_authentification/login.html", {"form": form}
+                    )
 
-        user = authenticate(request, username=username, password=password)
+                # Vérifier si A2F est activée pour cet utilisateur
+                try:
+                    profil_a2f = user.a2f
+                    a2f_active = profil_a2f.a2f_active and profil_a2f.setup_complet
+                except ProfilA2F.DoesNotExist:
+                    a2f_active = False
 
-        if user is None:
-            return render(
-                request,
-                "app_authentication/connexion.html",
-                {"error": "Nom d'utilisateur ou mot de passe incorrect."}
-            )
+                if a2f_active:
+                    # Stocker l'user en session sans le connecter
+                    request.session["a2f_user_id"] = user.pk
+                    request.session["a2f_username"] = user.username
+                    return redirect("a2f_verify")
+                else:
+                    # Pas d'A2F — connexion directe
+                    login(request, user)
+                    messages.success(
+                        request, f"Bienvenue, {user.get_full_name() or user.username} !"
+                    )
+                    return redirect(request.GET.get("next", "dashboard"))
+            else:
+                messages.error(request, "Identifiant ou mot de passe incorrect.")
+        else:
+            # Erreur CAPTCHA ou formulaire
+            if form.errors.get("captcha"):
+                messages.error(request, "Code CAPTCHA incorrect. Veuillez réessayer.")
 
-        request.session["user_id"] = user.id
-
-        profile, created = UserProfile.objects.get_or_create(user=user)
-
-        # Première connexion : afficher le QR Code
-        if not profile.otp_enabled:
-            return redirect("setup_2fa")
-
-        # Connexions suivantes : demander le code OTP
-        return redirect("verify_otp")
-
-    return render(request, "app_authentication/connexion.html")
+    return render(request, "app_authentification/login.html", {"form": form})
 
 
-def setup_2fa(request):
-    print("=== setup_2fa appelée ===")
+def logout_view(request):
+    logout(request)
+    return redirect("login")
 
-    if "user_id" not in request.session:
-        print("Pas de user_id dans la session")
+
+# ── Étape 2 : Vérification code OTP ──────────────────────────────────────────
+
+
+def a2f_verify(request):
+    """Deuxième étape : saisir le code OTP de l'application mobile."""
+    user_id = request.session.get("a2f_user_id")
+    if not user_id:
         return redirect("login")
 
-    user = User.objects.get(id=request.session["user_id"])
-    print("Utilisateur :", user.username)
+    from django.contrib.auth.models import User
 
-    profile, created = UserProfile.objects.get_or_create(user=user)
-    print("Profil créé ?", created)
+    try:
+        user = User.objects.get(pk=user_id)
+    except User.DoesNotExist:
+        return redirect("login")
 
-    if not profile.otp_secret:
-        profile.generate_secret()
+    form = CodeOTPForm(request.POST or None)
 
-    print("Secret :", profile.otp_secret)
+    if request.method == "POST":
+        if form.is_valid():
+            code = form.cleaned_data["code"].replace(" ", "")
+            try:
+                profil_a2f = user.a2f
+                if profil_a2f.verifier_code(code):
+                    # Code valide — connexion
+                    del request.session["a2f_user_id"]
+                    login(
+                        request,
+                        user,
+                        backend="django.contrib.auth.backends.ModelBackend",
+                    )
+                    messages.success(
+                        request, f"Bienvenue, {user.get_full_name() or user.username} !"
+                    )
+                    return redirect("dashboard")
+                else:
+                    messages.error(request, "Code incorrect ou expiré. Réessayez.")
+            except ProfilA2F.DoesNotExist:
+                messages.error(request, "Configuration A2F introuvable.")
+                return redirect("login")
 
-    totp = pyotp.TOTP(profile.otp_secret)
-
-    uri = totp.provisioning_uri(
-        name=user.email if user.email else user.username,
-        issuer_name="Gestion des incidents de la REDAL"
+    return render(
+        request,
+        "app_authentification/a2f_verify.html",
+        {
+            "form": form,
+            "username": user.get_full_name() or user.username,
+        },
     )
 
-    print("URI :", uri)
 
-    qr = qrcode.make(uri)
-
-    buffer = io.BytesIO()
-    qr.save(buffer, format="PNG")
-
-    qr_code = base64.b64encode(buffer.getvalue()).decode()
-
-    print("Longueur QR :", len(qr_code))
-
-    return render(request, "app_authentication/setup_2fa.html", {"qr_code": qr_code})
-
-
-def verify_otp(request):
-    if "user_id" not in request.session:
-        return redirect("login")
-
-    user = User.objects.get(id=request.session["user_id"])
-
-    profile, created = UserProfile.objects.get_or_create(user=user)
-
-    if request.method == "POST":
-
-        code = request.POST.get("otp")
-
-        totp = pyotp.TOTP(profile.otp_secret)
-
-        if totp.verify(code):
-
-            profile.otp_enabled = True
-            profile.save()
-
-            login(request, user)
-
-            request.session.pop("user_id", None)
-
-            return redirect("dashboard")
-
-        else:
-            return render(
-                request,
-                "app_authentication/verify_otp.html",
-                {"error": "Code Google Authenticator incorrect."}
-            )
-
-    return render(request, "app_authentication/verify_otp.html")
-
-
-def inscription(request):
-    if request.method == "POST":
-        form = InscriptionForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            login(request, user)
-            return redirect('connexion')
-    else:
-        form = InscriptionForm()
-
-    return render(request, 'app_authentication/inscription.html', {'form': form})
-
-
-def connexion(request):
-    if request.method == "POST":
-        form = ConnexionForm(request, data=request.POST)
-        if form.is_valid():
-            user = form.get_user()
-            login(request, user)
-            return redirect('stats')
-    else:
-        form = ConnexionForm()
-    return render(request, 'app_authentication/connexion.html', {'form': form})
-
-
-def deconnexion(request):
-    logout(request)
-    return redirect('connexion')
+# ── Setup A2F — Activer l'A2F sur son compte ─────────────────────────────────
 
 
 @login_required
-def profil_user(request):
-    user = request.user
+def a2f_setup(request):
+    """Page de configuration A2F : affiche le QR code à scanner."""
+    profil_a2f, created = ProfilA2F.objects.get_or_create(user=request.user)
 
-    if request.method == 'POST':
-        form = PasswordChangeForm(user, request.POST)
+    if created or not profil_a2f.secret:
+        profil_a2f.generer_secret()
 
-        if form.is_valid():
-            user = form.save()
+    # Générer le QR code en base64
+    uri = profil_a2f.get_provisioning_uri()
+    qr = qrcode.QRCode(
+        version=1,
+        box_size=6,
+        border=4,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
+    )
+    qr.add_data(uri)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#1B3A6B", back_color="white")
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    qr_b64 = base64.b64encode(buffer.getvalue()).decode()
 
-            # 🔥 IMPORTANT : éviter déconnexion après changement mdp
-            update_session_auth_hash(request, user)
+    form = CodeOTPForm(request.POST or None)
 
-            messages.success(request, "Mot de passe modifié avec succès ✅")
-            return redirect('profil_user')
+    if request.method == "POST" and form.is_valid():
+        code = form.cleaned_data["code"].replace(" ", "")
+        if profil_a2f.verifier_code(code):
+            profil_a2f.a2f_active = True
+            profil_a2f.setup_complet = True
+            profil_a2f.save(update_fields=["a2f_active", "setup_complet"])
+            messages.success(
+                request,
+                "✓ A2F activée avec succès ! Votre compte est maintenant sécurisé.",
+            )
+            return redirect("a2f_status")
         else:
-            messages.error(request, "Erreur lors du changement ❌")
-    else:
-        form = PasswordChangeForm(user)
+            messages.error(
+                request, "Code incorrect. Scannez à nouveau le QR code et réessayez."
+            )
 
-    return render(request, 'app_authentication/profil_user.html', {
-        'user': user,
-        'form': form
-    })
+    return render(
+        request,
+        "app_authentification/a2f_setup.html",
+        {
+            "form": form,
+            "qr_b64": qr_b64,
+            "secret": profil_a2f.secret,
+            "profil_a2f": profil_a2f,
+        },
+    )
 
 
+@login_required
+def a2f_desactiver(request):
+    """Désactiver l'A2F après confirmation OTP."""
+    form = CodeOTPForm(request.POST or None)
+
+    if request.method == "POST" and form.is_valid():
+        code = form.cleaned_data["code"].replace(" ", "")
+        try:
+            profil_a2f = request.user.a2f
+            if profil_a2f.verifier_code(code):
+                profil_a2f.a2f_active = False
+                profil_a2f.setup_complet = False
+                profil_a2f.secret = ""
+                profil_a2f.save()
+                messages.success(request, "A2F désactivée.")
+                return redirect("a2f_status")
+            else:
+                messages.error(request, "Code incorrect.")
+        except ProfilA2F.DoesNotExist:
+            return redirect("a2f_status")
+
+    return render(request, "app_authentification/a2f_desactiver.html", {"form": form})
+
+
+@login_required
+def a2f_status(request):
+    """Page de statut A2F dans le profil."""
+    try:
+        profil_a2f = request.user.a2f
+    except ProfilA2F.DoesNotExist:
+        profil_a2f = None
+
+    return render(
+        request,
+        "app_authentification/a2f_status.html",
+        {
+            "profil_a2f": profil_a2f,
+        },
+    )

@@ -1,0 +1,3812 @@
+This file is a merged representation of a subset of the codebase, containing files not matching ignore patterns, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching these patterns are excluded: .venv/**, staticfiles/**, media/**, db.sqlite3, .idea/**
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+app_administration/
+  migrations/
+    __init__.py
+  __init__.py
+  admin.py
+  apps.py
+  models.py
+  tests.py
+  urls.py
+  views.py
+app_authentication/
+  migrations/
+    __init__.py
+    0001_initial.py
+  __init__.py
+  admin.py
+  apps.py
+  forms.py
+  models.py
+  tests.py
+  urls.py
+  views.py
+app_incidents/
+  management/
+    commands/
+      __init__.py
+      fix_profils.py
+    __init__.py
+  migrations/
+    __init__.py
+    0001_initial.py
+  __init__.py
+  admin.py
+  apps.py
+  consumers.py
+  context_processors.py
+  forms_users.py
+  forms.py
+  models.py
+  routing.py
+  tasks.py
+  tests.py
+  views.py
+app_utilisateurs/
+  migrations/
+    __init__.py
+  __init__.py
+  admin.py
+  apps.py
+  context_processors.py
+  forms_users.py
+  models.py
+  tests.py
+  views_users.py
+Majal_Incidents/
+  __init__.py
+  asgi.py
+  settings.py
+  urls.py
+  wsgi.py
+static/
+  css/
+    style.css
+templates/
+  app_authentication/
+    connexion.html
+    inscription.html
+    profil_user.html
+    setup_2fa.html
+    verify_otp.html
+  app_management/
+    dashboard.html
+  commun/
+    base.html
+.gitignore
+manage.py
+requirements.txt
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="app_administration/migrations/__init__.py">
+
+</file>
+
+<file path="app_administration/__init__.py">
+
+</file>
+
+<file path="app_administration/admin.py">
+from django.contrib import admin
+
+# Register your models here.
+</file>
+
+<file path="app_administration/apps.py">
+from django.apps import AppConfig
+
+
+class AppAdministrationConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "app_administration"
+    verbose_name = "Administration Majal"
+</file>
+
+<file path="app_administration/models.py">
+from django.db import models
+
+# Create your models here.
+</file>
+
+<file path="app_administration/tests.py">
+from django.test import TestCase
+
+# Create your tests here.
+</file>
+
+<file path="app_administration/urls.py">
+from django.urls import path
+
+from . import views
+
+app_name = "administration"
+
+urlpatterns = [
+    path("", views.index, name="index"),
+    path("app_utilisateurs/", views.utilisateurs, name="app_utilisateurs"),
+    path("app_utilisateurs/<int:pk>/toggle/", views.toggle_user, name="toggle_user"),
+    path("app_utilisateurs/<int:pk>/role/", views.changer_role, name="changer_role"),
+    path("zones/", views.zones, name="zones"),
+    path("incidents/", views.incidents, name="incidents"),
+    path("logs/", views.logs, name="logs"),
+]
+</file>
+
+<file path="app_administration/views.py">
+from datetime import timedelta
+
+# Modèles depuis l'app incidents principale
+from app_incidents.models import HistoriqueStatut, Incident, Intervention, Profil, Zone
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.db.models import Avg, Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+# ── Décorateur admin ──────────────────────────────────────────────────────────
+
+
+def admin_required(view_func):
+    """Décorateur : accès réservé au rôle admin ou superuser Django."""
+
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        is_admin = request.user.is_superuser
+        if not is_admin:
+            try:
+                is_admin = request.user.profil.role == "admin"
+            except Exception:
+                is_admin = False
+        if not is_admin:
+            messages.error(request, "Accès réservé aux administrateurs REDAL.")
+            return redirect("dashboard")
+        return view_func(request, *args, **kwargs)
+
+    return wrapper
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+
+def _get_stats_globales():
+    now = timezone.now()
+    return {
+        "total_incidents": Incident.objects.count(),
+        "en_cours": Incident.objects.filter(
+            statut__in=["ouvert", "analyse", "assigne", "intervention"]
+        ).count(),
+        "resolus": Incident.objects.filter(statut__in=["resolu", "cloture"]).count(),
+        "urgences_p1": Incident.objects.filter(
+            priorite="P1", statut__in=["ouvert", "analyse", "assigne", "intervention"]
+        ).count(),
+        "cette_semaine": Incident.objects.filter(
+            cree_le__gte=now - timedelta(days=7)
+        ).count(),
+        "ce_mois": Incident.objects.filter(
+            cree_le__gte=now - timedelta(days=30)
+        ).count(),
+        "total_users": User.objects.count(),
+        "users_actifs": User.objects.filter(is_active=True).count(),
+        "total_zones": Zone.objects.count(),
+        "tech_total": Profil.objects.filter(role="technicien").count(),
+        "tech_dispo": Profil.objects.filter(role="technicien", disponible=True).count(),
+        "tech_localises": Profil.objects.filter(
+            role="technicien", latitude__isnull=False
+        ).count(),
+    }
+
+
+# ── Vue d'ensemble ────────────────────────────────────────────────────────────
+
+
+@admin_required
+def index(request):
+    stats = _get_stats_globales()
+
+    # Répartition par rôle
+    par_role = {
+        r: Profil.objects.filter(role=r).count() for r, _ in Profil.ROLE_CHOICES
+    }
+
+    # Incidents par priorité
+    par_priorite = list(
+        Incident.objects.values("priorite")
+        .annotate(total=Count("id"))
+        .order_by("priorite")
+    )
+
+    # Incidents par statut
+    par_statut = list(
+        Incident.objects.values("statut").annotate(total=Count("id")).order_by("-total")
+    )
+
+    # Zones avec stats
+    from app_incidents.models import Incident as _Inc
+    from django.db.models import OuterRef, Subquery
+
+    zones_qs = Zone.objects.annotate(
+        nb_incidents=Count("app_incidents", distinct=True),
+        nb_tech=Count("techniciens", distinct=True),
+    ).order_by("-nb_incidents")[:8]
+    zones = zones_qs
+
+    # Derniers incidents
+    derniers = Incident.objects.select_related(
+        "declarant", "technicien_assigne", "zone"
+    ).order_by("-cree_le")[:10]
+
+    # Activité récente
+    activite = HistoriqueStatut.objects.select_related(
+        "incident", "modifie_par"
+    ).order_by("-modifie_le")[:12]
+
+    # Techniciens
+    techniciens = (
+        Profil.objects.filter(role="technicien")
+        .select_related("user", "zone")
+        .annotate(nb_interv=Count("user__interventions"))
+        .order_by("-nb_interv")
+    )
+
+    return render(
+        request,
+        "app_administration/index.html",
+        {
+            "stats": stats,
+            "par_role": par_role,
+            "par_priorite": par_priorite,
+            "par_statut": par_statut,
+            "zones": zones,
+            "derniers": derniers,
+            "activite": activite,
+            "techniciens": techniciens,
+        },
+    )
+
+
+# ── Gestion des app_utilisateurs ─────────────────────────────────────────────────
+
+
+@admin_required
+def utilisateurs(request):
+    q = request.GET.get("q", "").strip()
+    role_f = request.GET.get("role", "")
+
+    qs = User.objects.select_related("profil", "profil__zone").order_by(
+        "last_name", "first_name"
+    )
+    if q:
+        qs = qs.filter(
+            Q(username__icontains=q)
+            | Q(first_name__icontains=q)
+            | Q(last_name__icontains=q)
+            | Q(email__icontains=q)
+        )
+    if role_f:
+        qs = qs.filter(profil__role=role_f)
+
+    compteurs = {
+        r: Profil.objects.filter(role=r).count() for r, _ in Profil.ROLE_CHOICES
+    }
+
+    return render(
+        request,
+        "app_administration/utilisateurs.html",
+        {
+            "app_utilisateurs": qs,
+            "q": q,
+            "role_f": role_f,
+            "role_choices": Profil.ROLE_CHOICES,
+            "compteurs": compteurs,
+        },
+    )
+
+
+@admin_required
+def toggle_user(request, pk):
+    """Activer / désactiver un compte utilisateur."""
+    if request.method == "POST":
+        user = get_object_or_404(User, pk=pk)
+        if user == request.user:
+            messages.error(
+                request, "Vous ne pouvez pas désactiver votre propre compte."
+            )
+        else:
+            user.is_active = not user.is_active
+            user.save()
+            etat = "activé" if user.is_active else "désactivé"
+            messages.success(
+                request, f"Compte de {user.get_full_name() or user.username} {etat}."
+            )
+    return redirect("adm_utilisateurs")
+
+
+@admin_required
+def changer_role(request, pk):
+    """Changer le rôle d'un utilisateur."""
+    if request.method == "POST":
+        user = get_object_or_404(User, pk=pk)
+        nouveau_role = request.POST.get("role")
+        roles_valides = [r for r, _ in Profil.ROLE_CHOICES]
+        if nouveau_role in roles_valides:
+            profil, _ = Profil.objects.get_or_create(user=user)
+            profil.role = nouveau_role
+            profil.save(update_fields=["role"])
+            # Sync is_staff avec admin
+            user.is_staff = nouveau_role == "admin"
+            user.save(update_fields=["is_staff"])
+            messages.success(
+                request,
+                f"Rôle de {user.get_full_name() or user.username} changé en « {profil.get_role_display()} ».",
+            )
+        else:
+            messages.error(request, "Rôle invalide.")
+    return redirect("adm_utilisateurs")
+
+
+# ── Gestion des zones ─────────────────────────────────────────────────────────
+
+
+@admin_required
+def zones(request):
+    if request.method == "POST":
+        action = request.POST.get("action")
+        zone_id = request.POST.get("zone_id")
+
+        if action == "creer":
+            nom = request.POST.get("nom", "").strip()
+            arr = request.POST.get("arrondissement", "").strip()
+            if nom and arr:
+                Zone.objects.create(nom=nom, arrondissement=arr)
+                messages.success(request, f"Zone « {nom} » créée.")
+            else:
+                messages.error(request, "Nom et arrondissement sont requis.")
+
+        elif action == "modifier" and zone_id:
+            z = get_object_or_404(Zone, pk=zone_id)
+            z.nom = request.POST.get("nom", z.nom).strip()
+            z.arrondissement = request.POST.get(
+                "arrondissement", z.arrondissement
+            ).strip()
+            z.save()
+            messages.success(request, f"Zone « {z.nom} » modifiée.")
+
+        elif action == "supprimer" and zone_id:
+            z = get_object_or_404(Zone, pk=zone_id)
+            from app_incidents.models import Incident as _IncCheck
+
+            nb_inc = _IncCheck.objects.filter(zone=z).count()
+            if nb_inc > 0:
+                messages.error(
+                    request,
+                    f"Impossible : la zone « {z.nom} » contient {nb_inc} incident(s).",
+                )
+            else:
+                nom = z.nom
+                z.delete()
+                messages.success(request, f"Zone « {nom} » supprimée.")
+
+        return redirect("adm_zones")
+
+    toutes = Zone.objects.annotate(
+        nb_incidents=Count("app_incidents", distinct=True),
+        nb_tech=Count("techniciens", distinct=True),
+    ).order_by("nom")
+
+    return render(
+        request,
+        "app_administration/zones.html",
+        {
+            "zones": toutes,
+        },
+    )
+
+
+# ── Gestion des incidents ─────────────────────────────────────────────────────
+
+
+@admin_required
+def incidents(request):
+    if request.method == "POST":
+        action = request.POST.get("action")
+        inc_id = request.POST.get("incident_id")
+        inc = get_object_or_404(Incident, pk=inc_id)
+
+        if action == "cloturer" and inc.statut != "cloture":
+            ancien = inc.statut
+            inc.statut = "cloture"
+            inc.resolu_le = timezone.now()
+            inc.save()
+            HistoriqueStatut.objects.create(
+                incident=inc,
+                ancien_statut=ancien,
+                nouveau_statut="cloture",
+                commentaire="Clôturé par administrateur",
+                modifie_par=request.user,
+            )
+            messages.success(request, f"Incident #{inc_id} clôturé.")
+
+        elif action == "supprimer":
+            titre = inc.titre
+            inc.delete()
+            messages.success(request, f"Incident « {titre} » supprimé.")
+
+        elif action == "changer_priorite":
+            nouvelle = request.POST.get("priorite")
+            if nouvelle in ["P1", "P2", "P3", "P4"]:
+                inc.priorite = nouvelle
+                inc.save(update_fields=["priorite"])
+                messages.success(
+                    request, f"Priorité de l'incident #{inc_id} changée en {nouvelle}."
+                )
+
+        return redirect("adm_incidents")
+
+    q = request.GET.get("q", "")
+    statut = request.GET.get("statut", "")
+    priorite = request.GET.get("priorite", "")
+    zone_id = request.GET.get("zone", "")
+
+    qs = Incident.objects.select_related(
+        "declarant", "technicien_assigne", "zone"
+    ).order_by("-cree_le")
+    if q:
+        qs = qs.filter(Q(titre__icontains=q) | Q(adresse__icontains=q))
+    if statut:
+        qs = qs.filter(statut=statut)
+    if priorite:
+        qs = qs.filter(priorite=priorite)
+    if zone_id:
+        qs = qs.filter(zone_id=zone_id)
+
+    return render(
+        request,
+        "app_administration/incidents.html",
+        {
+            "incidents": qs[:200],
+            "q": q,
+            "statut": statut,
+            "priorite": priorite,
+            "zone_id": zone_id,
+            "statut_choices": Incident.STATUT_CHOICES,
+            "priorite_choices": Incident.PRIORITE_CHOICES,
+            "zones": Zone.objects.all().order_by("nom"),
+            "stats": {
+                "total": qs.count(),
+                "ouverts": qs.filter(statut="ouvert").count(),
+                "urgences": qs.filter(priorite="P1").count(),
+            },
+        },
+    )
+
+
+# ── Journal d'activité ────────────────────────────────────────────────────────
+
+
+@admin_required
+def logs(request):
+    q = request.GET.get("q", "")
+    user_f = request.GET.get("user", "")
+
+    qs = HistoriqueStatut.objects.select_related("incident", "modifie_par").order_by(
+        "-modifie_le"
+    )
+    if q:
+        qs = qs.filter(Q(incident__titre__icontains=q) | Q(commentaire__icontains=q))
+    if user_f:
+        qs = qs.filter(modifie_par_id=user_f)
+
+    users = User.objects.filter(
+        id__in=HistoriqueStatut.objects.values("modifie_par").distinct()
+    ).order_by("last_name")
+
+    return render(
+        request,
+        "app_administration/logs.html",
+        {
+            "logs": qs[:300],
+            "q": q,
+            "user_f": user_f,
+            "users": users,
+            "total": qs.count(),
+        },
+    )
+</file>
+
+<file path="app_incidents/management/commands/__init__.py">
+
+</file>
+
+<file path="app_incidents/management/commands/fix_profils.py">
+from django.core.management.base import BaseCommand
+from django.contrib.auth.models import User
+from app_incidents.models import Profil
+
+class Command(BaseCommand):
+    help = 'Crée ou corrige les profils manquants/sans rôle pour tous les app_utilisateurs'
+
+    def handle(self, *args, **options):
+        created_count = 0
+        fixed_count = 0
+
+        for user in User.objects.all():
+            if user.is_superuser:
+                profil, created = Profil.objects.get_or_create(user=user)
+                if profil.role != 'admin':
+                    profil.role = 'admin'
+                    profil.save(update_fields=['role'])
+                    fixed_count += 1
+                    self.stdout.write(f'  ✓ {user.username} → admin (superuser)')
+                if created:
+                    created_count += 1
+                continue
+
+            profil, created = Profil.objects.get_or_create(user=user)
+            if created:
+                created_count += 1
+
+            if not profil.role:
+                default = 'superviseur' if user.is_staff else 'citoyen'
+                profil.role = default
+                profil.save(update_fields=['role'])
+                fixed_count += 1
+                self.stdout.write(
+                    self.style.WARNING(f'  ⚠ {user.username} → {default} (rôle manquant, défaut appliqué)')
+                )
+            else:
+                self.stdout.write(f'  ✓ {user.username} → {profil.role}')
+
+        self.stdout.write(self.style.SUCCESS(
+            f'\nTerminé : {created_count} profil(s) créé(s), {fixed_count} rôle(s) corrigé(s).'
+        ))
+        self.stdout.write(
+            self.style.WARNING('\n⚠ Vérifiez les rôles "citoyen" et corrigez-les via /app_utilisateurs/ si nécessaire.')
+        )
+</file>
+
+<file path="app_incidents/management/__init__.py">
+
+</file>
+
+<file path="app_incidents/migrations/__init__.py">
+
+</file>
+
+<file path="app_incidents/migrations/0001_initial.py">
+# Generated by Django 6.0.6 on 2026-07-07 10:35
+
+import django.db.models.deletion
+import django.utils.timezone
+from django.conf import settings
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name='Incident',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('titre', models.CharField(max_length=200)),
+                ('categorie', models.CharField(choices=[('eau', 'Eau potable (AEP)'), ('elec', 'Électricité'), ('voirie', 'Voirie / Infrastructure')], max_length=10)),
+                ('type_incident', models.CharField(choices=[('fuite_mineure', 'Fuite mineure'), ('fuite_majeure', 'Fuite majeure'), ('rupture', 'Rupture canalisation'), ('coupure_aep', 'Coupure AEP'), ('baisse_pression', 'Baisse de pression'), ('panne_bt', 'Panne électrique BT'), ('panne_ht', 'Panne électrique HT'), ('court_circuit', 'Court-circuit'), ('coupure_quartier', 'Coupure de quartier'), ('compteur', 'Problème compteur'), ('maintenance', 'Maintenance préventive'), ('inspection', 'Inspection planifiée'), ('autre', 'Autre')], max_length=30)),
+                ('priorite', models.CharField(choices=[('P1', 'P1 — Urgence'), ('P2', 'P2 — Critique'), ('P3', 'P3 — Modéré'), ('P4', 'P4 — Normal')], default='P3', max_length=2)),
+                ('statut', models.CharField(choices=[('ouvert', 'Ouvert'), ('analyse', "En cours d'analyse"), ('assigne', 'Assigné'), ('intervention', 'En intervention'), ('resolu', 'Résolu'), ('cloture', 'Clôturé')], default='ouvert', max_length=15)),
+                ('description', models.TextField()),
+                ('latitude', models.FloatField()),
+                ('longitude', models.FloatField()),
+                ('adresse', models.CharField(blank=True, max_length=300)),
+                ('cree_le', models.DateTimeField(default=django.utils.timezone.now)),
+                ('mis_a_jour_le', models.DateTimeField(auto_now=True)),
+                ('resolu_le', models.DateTimeField(blank=True, null=True)),
+                ('declarant', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='incidents_declares', to=settings.AUTH_USER_MODEL)),
+                ('technicien_assigne', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='incidents_assignes', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'verbose_name': 'Incident',
+                'ordering': ['-cree_le'],
+            },
+        ),
+        migrations.CreateModel(
+            name='HistoriqueStatut',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('ancien_statut', models.CharField(blank=True, max_length=15)),
+                ('nouveau_statut', models.CharField(max_length=15)),
+                ('commentaire', models.TextField(blank=True)),
+                ('modifie_le', models.DateTimeField(auto_now_add=True)),
+                ('modifie_par', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
+                ('incident', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='historique', to='app_incidents.incident')),
+            ],
+            options={
+                'ordering': ['modifie_le'],
+            },
+        ),
+        migrations.CreateModel(
+            name='Intervention',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('debut', models.DateTimeField(blank=True, null=True)),
+                ('fin', models.DateTimeField(blank=True, null=True)),
+                ('actions_realisees', models.TextField(blank=True)),
+                ('materiel_utilise', models.TextField(blank=True)),
+                ('observations', models.TextField(blank=True)),
+                ('incident', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='interventions', to='app_incidents.incident')),
+                ('technicien', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='interventions', to=settings.AUTH_USER_MODEL)),
+            ],
+        ),
+        migrations.CreateModel(
+            name='PhotoIncident',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('image', models.ImageField(upload_to='app_incidents/')),
+                ('legende', models.CharField(blank=True, max_length=200)),
+                ('uploadee_le', models.DateTimeField(auto_now_add=True)),
+                ('incident', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='photos', to='app_incidents.incident')),
+            ],
+        ),
+        migrations.CreateModel(
+            name='Zone',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('nom', models.CharField(max_length=100)),
+                ('arrondissement', models.CharField(max_length=100)),
+                ('responsable', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='zones', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'verbose_name': 'Zone',
+                'ordering': ['nom'],
+            },
+        ),
+        migrations.CreateModel(
+            name='Profil',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('role', models.CharField(choices=[('admin', 'Administrateur'), ('superviseur', 'Superviseur / Dispatcher'), ('technicien', 'Technicien Terrain'), ('manager', 'Manager / Direction'), ('citoyen', 'Citoyen')], default='citoyen', max_length=20)),
+                ('telephone', models.CharField(blank=True, max_length=20)),
+                ('specialite', models.CharField(blank=True, choices=[('eau', 'Réseau eau potable'), ('elec', 'Réseau électrique'), ('poly', 'Polyvalent')], max_length=10)),
+                ('disponible', models.BooleanField(default=True)),
+                ('latitude', models.FloatField(blank=True, null=True)),
+                ('longitude', models.FloatField(blank=True, null=True)),
+                ('photo', models.ImageField(blank=True, null=True, upload_to='profils/')),
+                ('user', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='profil', to=settings.AUTH_USER_MODEL)),
+                ('zone', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='techniciens', to='app_incidents.zone')),
+            ],
+            options={
+                'verbose_name': 'Profil',
+            },
+        ),
+        migrations.AddField(
+            model_name='incident',
+            name='zone',
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='app_incidents', to='app_incidents.zone'),
+        ),
+    ]
+</file>
+
+<file path="app_incidents/__init__.py">
+
+</file>
+
+<file path="app_incidents/admin.py">
+from django.contrib import admin
+from .models import Incident, Zone, Profil, PhotoIncident, HistoriqueStatut, Intervention
+
+@admin.register(Zone)
+class ZoneAdmin(admin.ModelAdmin):
+    list_display = ['nom', 'arrondissement', 'responsable']
+
+@admin.register(Profil)
+class ProfilAdmin(admin.ModelAdmin):
+    list_display = ['user', 'role', 'specialite', 'zone', 'disponible']
+    list_filter = ['role', 'specialite', 'disponible']
+
+@admin.register(Incident)
+class IncidentAdmin(admin.ModelAdmin):
+    list_display = ['titre', 'priorite', 'statut', 'categorie', 'zone', 'declarant', 'cree_le']
+    list_filter = ['priorite', 'statut', 'categorie']
+    search_fields = ['titre', 'adresse', 'description']
+
+admin.site.register(PhotoIncident)
+admin.site.register(HistoriqueStatut)
+admin.site.register(Intervention)
+</file>
+
+<file path="app_incidents/apps.py">
+from django.apps import AppConfig
+
+
+class IncidentsConfig(AppConfig):
+    name = 'app_incidents'
+</file>
+
+<file path="app_incidents/consumers.py">
+import json
+from channels.generic.websocket import AsyncWebsocketConsumer
+from channels.db import database_sync_to_async
+from app_incidents.models import Incident, Profil
+
+
+class IncidentConsumer(AsyncWebsocketConsumer):
+    GROUP_NAME = 'incidents_map'
+
+    async def connect(self):
+        await self.channel_layer.group_add(self.GROUP_NAME, self.channel_name)
+        await self.accept()
+        data = await self.get_initial_data()
+        await self.send(text_data=json.dumps({'type': 'initial', **data}))
+
+    async def disconnect(self, close_code):
+        await self.channel_layer.group_discard(self.GROUP_NAME, self.channel_name)
+
+    async def receive(self, text_data):
+        try:
+            msg = json.loads(text_data)
+            if msg.get('type') == 'ping':
+                await self.send(text_data=json.dumps({'type': 'pong'}))
+        except Exception:
+            pass
+
+    async def incidents_update(self, event):
+        await self.send(text_data=json.dumps({
+            'type':        'incidents_update',
+            'incidents':   event['incidents'],
+            'techniciens': event.get('techniciens', []),
+            'timestamp':   event['timestamp'],
+        }))
+
+    async def incident_nouveau(self, event):
+        await self.send(text_data=json.dumps({
+            'type':     'incident_nouveau',
+            'incident': event['incident'],
+        }))
+
+    async def incident_statut(self, event):
+        await self.send(text_data=json.dumps({
+            'type':           'incident_statut',
+            'id':             event['id'],
+            'statut':         event['statut'],
+            'statut_display': event['statut_display'],
+        }))
+
+    async def position_update(self, event):
+        await self.send(text_data=json.dumps({
+            'type':       'position_update',
+            'technicien': event['technicien'],
+        }))
+
+    @database_sync_to_async
+    def get_initial_data(self):
+        incidents = []
+        for inc in Incident.objects.exclude(statut='cloture').select_related('zone', 'technicien_assigne'):
+            incidents.append({
+                'id':       inc.pk,
+                'titre':    inc.titre,
+                'priorite': inc.priorite,
+                'statut':   inc.statut,
+                'statut_display': inc.get_statut_display(),
+                'lat':      inc.latitude,
+                'lng':      inc.longitude,
+                'adresse':  inc.adresse,
+                'color':    inc.priorite_color,
+                'cree_le':  inc.cree_le.strftime('%d/%m/%Y %H:%M'),
+                'technicien': inc.technicien_assigne.get_full_name() if inc.technicien_assigne else '',
+            })
+
+        techniciens = []
+        for p in Profil.objects.filter(role='technicien').select_related('user', 'zone'):
+            if p.latitude and p.longitude:
+                techniciens.append({
+                    'id':         p.user.pk,
+                    'nom':        p.user.get_full_name() or p.user.username,
+                    'specialite': p.get_specialite_display() if p.specialite else '',
+                    'zone':       p.zone.nom if p.zone else '',
+                    'disponible': p.disponible,
+                    'lat':        p.latitude,
+                    'lng':        p.longitude,
+                })
+
+        return {'incidents': incidents, 'techniciens': techniciens}
+</file>
+
+<file path="app_incidents/context_processors.py">
+def user_role(request):
+    """
+    Injecte user_role et user_role_display dans tous les templates.
+    - Cherche dans request.user.profil.role
+    - Fallback sur is_superuser → admin
+    - Fallback sur is_staff → superviseur
+    - Crée le profil manquant automatiquement si l'utilisateur est authentifié
+    """
+    role = ''
+    role_display = 'Utilisateur'
+
+    ROLE_LABELS = {
+        'admin':       'Administrateur',
+        'superviseur': 'Superviseur',
+        'technicien':  'Technicien',
+        'manager':     'Manager',
+        'citoyen':     'Citoyen',
+    }
+
+    if not request.user.is_authenticated:
+        return {'user_role': role, 'user_role_display': role_display}
+
+    # 1. Superuser Django → toujours admin
+    if request.user.is_superuser:
+        role = 'admin'
+
+    else:
+        # 2. Chercher le profil existant
+        try:
+            profil = request.user.profil
+            role = profil.role or ''
+        except Exception:
+            profil = None
+            role = ''
+
+        # 3. Profil introuvable ou rôle vide → créer/corriger automatiquement
+        if not role:
+            try:
+                from app_incidents.models import Profil
+                profil, created = Profil.objects.get_or_create(user=request.user)
+                if not profil.role:
+                    # Fallback is_staff → superviseur, sinon citoyen
+                    default_role = 'superviseur' if request.user.is_staff else 'citoyen'
+                    profil.role = default_role
+                    profil.save(update_fields=['role'])
+                role = profil.role
+            except Exception:
+                role = 'citoyen'
+
+    role_display = ROLE_LABELS.get(role, 'Utilisateur')
+    return {'user_role': role, 'user_role_display': role_display}
+</file>
+
+<file path="app_incidents/forms_users.py">
+
+</file>
+
+<file path="app_incidents/forms.py">
+from django import forms
+from django.contrib.auth.models import User
+from django.contrib.auth.forms import UserCreationForm
+from .models import Incident, PhotoIncident, HistoriqueStatut, Profil, Zone, Intervention
+
+
+class IncidentForm(forms.ModelForm):
+    latitude = forms.FloatField(
+        widget=forms.HiddenInput(),
+        error_messages={'required': 'Veuillez placer l\'incident sur la carte.'}
+    )
+    longitude = forms.FloatField(
+        widget=forms.HiddenInput(),
+        error_messages={'required': 'Veuillez placer l\'incident sur la carte.'}
+    )
+
+    class Meta:
+        model = Incident
+        fields = ['titre', 'categorie', 'type_incident', 'priorite', 'description', 'adresse', 'latitude', 'longitude', 'zone']
+        widgets = {
+            'titre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex: Fuite rue Hassan II, Agdal'}),
+            'categorie': forms.Select(attrs={'class': 'form-select', 'id': 'id_categorie'}),
+            'type_incident': forms.Select(attrs={'class': 'form-select', 'id': 'id_type_incident'}),
+            'priorite': forms.Select(attrs={'class': 'form-select'}),
+            'description': forms.Textarea(attrs={'class': 'form-control', 'rows': 4, 'placeholder': 'Décrivez l\'anomalie constatée...'}),
+            'adresse': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Adresse ou repère (facultatif)'}),
+            'zone': forms.Select(attrs={'class': 'form-select'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['zone'].queryset = Zone.objects.all()
+        self.fields['zone'].empty_label = "— Sélectionner une zone —"
+        self.fields['zone'].required = False
+        for f in ['titre', 'categorie', 'type_incident', 'description']:
+            self.fields[f].required = True
+
+    def clean_latitude(self):
+        lat = self.cleaned_data.get('latitude')
+        if lat is None:
+            raise forms.ValidationError("Veuillez localiser l'incident sur la carte.")
+        # Bounding box Maroc (validation serveur)
+        if not (27.0 <= lat <= 36.0):
+            raise forms.ValidationError("Coordonnée latitude invalide pour le Maroc.")
+        return lat
+
+    def clean_longitude(self):
+        lng = self.cleaned_data.get('longitude')
+        if lng is None:
+            raise forms.ValidationError("Veuillez localiser l'incident sur la carte.")
+        if not (-14.0 <= lng <= -1.0):
+            raise forms.ValidationError("Coordonnée longitude invalide pour le Maroc.")
+        return lng
+
+
+class PhotoForm(forms.ModelForm):
+    class Meta:
+        model = PhotoIncident
+        fields = ['image', 'legende']
+        widgets = {
+            'image': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'legende': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Description de la photo'}),
+        }
+
+
+class StatutForm(forms.ModelForm):
+    commentaire = forms.CharField(
+        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Commentaire (facultatif)'}),
+        required=False
+    )
+
+    class Meta:
+        model = Incident
+        fields = ['statut']
+        widgets = {'statut': forms.Select(attrs={'class': 'form-select'})}
+
+
+class AffectationForm(forms.ModelForm):
+    class Meta:
+        model = Incident
+        fields = ['technicien_assigne']
+        widgets = {'technicien_assigne': forms.Select(attrs={'class': 'form-select'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        techs = User.objects.filter(profil__role='technicien', profil__disponible=True).select_related('profil')
+        self.fields['technicien_assigne'].queryset = techs
+        self.fields['technicien_assigne'].label = "Technicien"
+        self.fields['technicien_assigne'].empty_label = "— Choisir un technicien —"
+
+
+class InterventionForm(forms.ModelForm):
+    class Meta:
+        model = Intervention
+        fields = ['actions_realisees', 'materiel_utilise', 'observations']
+        widgets = {
+            'actions_realisees': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
+            'materiel_utilise': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'observations': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+        }
+
+
+class ProfilForm(forms.ModelForm):
+    class Meta:
+        model = Profil
+        fields = ['telephone', 'specialite', 'zone', 'disponible', 'photo']
+        widgets = {
+            'telephone': forms.TextInput(attrs={'class': 'form-control'}),
+            'specialite': forms.Select(attrs={'class': 'form-select'}),
+            'zone': forms.Select(attrs={'class': 'form-select'}),
+            'disponible': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'photo': forms.FileInput(attrs={'class': 'form-control'}),
+        }
+
+
+class FiltreIncidentForm(forms.Form):
+    statut = forms.ChoiceField(choices=[('', 'Tous les statuts')] + Incident.STATUT_CHOICES, required=False,
+                               widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
+    priorite = forms.ChoiceField(choices=[('', 'Toutes priorités')] + Incident.PRIORITE_CHOICES, required=False,
+                                 widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
+    categorie = forms.ChoiceField(choices=[('', 'Toutes catégories')] + Incident.CATEGORIE_CHOICES, required=False,
+                                  widget=forms.Select(attrs={'class': 'form-select form-select-sm'}))
+    q = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': 'Rechercher...'}))
+</file>
+
+<file path="app_incidents/models.py">
+from django.db import models
+from django.contrib.auth.models import User
+from django.utils import timezone
+
+
+class Zone(models.Model):
+    nom = models.CharField(max_length=100)
+    arrondissement = models.CharField(max_length=100)
+    responsable = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='zones')
+
+    def __str__(self):
+        return f"{self.nom} ({self.arrondissement})"
+
+    class Meta:
+        verbose_name = "Zone"
+        ordering = ['nom']
+
+
+class Profil(models.Model):
+    ROLE_CHOICES = [
+        ('admin', 'Administrateur'),
+        ('superviseur', 'Superviseur / Dispatcher'),
+        ('technicien', 'Technicien Terrain'),
+        ('manager', 'Manager / Direction'),
+        ('citoyen', 'Citoyen'),
+    ]
+    SPECIALITE_CHOICES = [
+        ('eau', 'Réseau eau potable'),
+        ('elec', 'Réseau électrique'),
+        ('poly', 'Polyvalent'),
+    ]
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profil')
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='citoyen')
+    telephone = models.CharField(max_length=20, blank=True)
+    specialite = models.CharField(max_length=10, choices=SPECIALITE_CHOICES, blank=True)
+    zone = models.ForeignKey(Zone, on_delete=models.SET_NULL, null=True, blank=True, related_name='techniciens')
+    disponible = models.BooleanField(default=True)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    photo = models.ImageField(upload_to='profils/', blank=True, null=True)
+
+    def __str__(self):
+        return f"{self.user.get_full_name() or self.user.username} ({self.get_role_display()})"
+
+    class Meta:
+        verbose_name = "Profil"
+
+
+class Incident(models.Model):
+    CATEGORIE_CHOICES = [
+        ('eau', 'Eau potable (AEP)'),
+        ('elec', 'Électricité'),
+        ('voirie', 'Voirie / Infrastructure'),
+    ]
+    TYPE_CHOICES = [
+        ('fuite_mineure', 'Fuite mineure'),
+        ('fuite_majeure', 'Fuite majeure'),
+        ('rupture', 'Rupture canalisation'),
+        ('coupure_aep', 'Coupure AEP'),
+        ('baisse_pression', 'Baisse de pression'),
+        ('panne_bt', 'Panne électrique BT'),
+        ('panne_ht', 'Panne électrique HT'),
+        ('court_circuit', 'Court-circuit'),
+        ('coupure_quartier', 'Coupure de quartier'),
+        ('compteur', 'Problème compteur'),
+        ('maintenance', 'Maintenance préventive'),
+        ('inspection', 'Inspection planifiée'),
+        ('autre', 'Autre'),
+    ]
+    PRIORITE_CHOICES = [
+        ('P1', 'P1 — Urgence'),
+        ('P2', 'P2 — Critique'),
+        ('P3', 'P3 — Modéré'),
+        ('P4', 'P4 — Normal'),
+    ]
+    STATUT_CHOICES = [
+        ('ouvert', 'Ouvert'),
+        ('analyse', 'En cours d\'analyse'),
+        ('assigne', 'Assigné'),
+        ('intervention', 'En intervention'),
+        ('resolu', 'Résolu'),
+        ('cloture', 'Clôturé'),
+    ]
+
+    titre = models.CharField(max_length=200)
+    categorie = models.CharField(max_length=10, choices=CATEGORIE_CHOICES)
+    type_incident = models.CharField(max_length=30, choices=TYPE_CHOICES)
+    priorite = models.CharField(max_length=2, choices=PRIORITE_CHOICES, default='P3')
+    statut = models.CharField(max_length=15, choices=STATUT_CHOICES, default='ouvert')
+    description = models.TextField()
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    adresse = models.CharField(max_length=300, blank=True)
+    zone = models.ForeignKey(Zone, on_delete=models.SET_NULL, null=True, blank=True, related_name='app_incidents')
+    declarant = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='incidents_declares')
+    technicien_assigne = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='incidents_assignes')
+    cree_le = models.DateTimeField(default=timezone.now)
+    mis_a_jour_le = models.DateTimeField(auto_now=True)
+    resolu_le = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"[{self.priorite}] {self.titre} — {self.get_statut_display()}"
+
+    @property
+    def priorite_color(self):
+        return {'P1': '#E24B4A', 'P2': '#EF9F27', 'P3': '#378ADD', 'P4': '#639922'}.get(self.priorite, '#888')
+
+    @property
+    def statut_badge(self):
+        colors = {
+            'ouvert': 'secondary', 'analyse': 'warning', 'assigne': 'info',
+            'intervention': 'warning', 'resolu': 'success', 'cloture': 'success',
+        }
+        return colors.get(self.statut, 'secondary')
+
+    class Meta:
+        verbose_name = "Incident"
+        ordering = ['-cree_le']
+
+
+class PhotoIncident(models.Model):
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name='photos')
+    image = models.ImageField(upload_to='app_incidents/')
+    legende = models.CharField(max_length=200, blank=True)
+    uploadee_le = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Photo #{self.pk} — {self.incident.titre}"
+
+
+class HistoriqueStatut(models.Model):
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name='historique')
+    ancien_statut = models.CharField(max_length=15, blank=True)
+    nouveau_statut = models.CharField(max_length=15)
+    commentaire = models.TextField(blank=True)
+    modifie_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    modifie_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['modifie_le']
+
+
+class Intervention(models.Model):
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name='interventions')
+    technicien = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='interventions')
+    debut = models.DateTimeField(null=True, blank=True)
+    fin = models.DateTimeField(null=True, blank=True)
+    actions_realisees = models.TextField(blank=True)
+    materiel_utilise = models.TextField(blank=True)
+    observations = models.TextField(blank=True)
+
+    @property
+    def duree_minutes(self):
+        if self.debut and self.fin:
+            return int((self.fin - self.debut).total_seconds() / 60)
+        return None
+
+    def __str__(self):
+        return f"Intervention sur {self.incident.titre}"
+</file>
+
+<file path="app_incidents/routing.py">
+from django.urls import re_path
+from app_incidents import consumers
+
+websocket_urlpatterns = [
+    re_path(r'ws/incidents/$', consumers.IncidentConsumer.as_asgi()),
+]
+</file>
+
+<file path="app_incidents/tasks.py">
+import json
+from datetime import timedelta
+from django.utils import timezone
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+
+# Import shared_task de façon robuste — fonctionne quel que soit le nom de l app
+try:
+    from celery import shared_task
+except ImportError:
+    # Fallback si Celery n est pas installé : décorateur no-op
+    def shared_task(*args, **kwargs):
+        def decorator(func):
+            func.delay = func
+            func.apply_async = lambda *a, **kw: func(*a)
+            return func
+        return decorator if args and callable(args[0]) else decorator
+
+
+# ── Helper : broadcaster vers tous les clients WebSocket connectés ────────────
+
+def _broadcast(message: dict):
+    """Envoyer un message à tous les clients du groupe incidents_map."""
+    try:
+        channel_layer = get_channel_layer()
+        async_to_sync(channel_layer.group_send)('incidents_map', message)
+    except Exception as e:
+        print(f'[Celery] Broadcast error: {e}')
+
+
+# ── Tâche 1 : Broadcast positions + app_incidents toutes les 10s ─────────────────
+
+@shared_task(name='app_incidents.tasks.broadcast_positions')
+def broadcast_positions():
+    """
+    Tâche périodique : récupère toutes les positions techniciens
+    et app_incidents actifs, et les diffuse via WebSocket.
+    """
+    from app_incidents.models import Incident, Profil
+
+    incidents = []
+    for inc in Incident.objects.exclude(statut='cloture').select_related('zone', 'technicien_assigne'):
+        incidents.append({
+            'id':       inc.pk,
+            'titre':    inc.titre,
+            'priorite': inc.priorite,
+            'statut':   inc.statut,
+            'statut_display': inc.get_statut_display(),
+            'lat':      inc.latitude,
+            'lng':      inc.longitude,
+            'adresse':  inc.adresse,
+            'color':    inc.priorite_color,
+            'cree_le':  inc.cree_le.strftime('%d/%m/%Y %H:%M'),
+            'technicien': inc.technicien_assigne.get_full_name() if inc.technicien_assigne else '',
+        })
+
+    techniciens = []
+    for p in Profil.objects.filter(role='technicien').select_related('user', 'zone'):
+        if p.latitude and p.longitude:
+            techniciens.append({
+                'id':         p.user.pk,
+                'nom':        p.user.get_full_name() or p.user.username,
+                'specialite': p.get_specialite_display() if p.specialite else '',
+                'zone':       p.zone.nom if p.zone else '',
+                'disponible': p.disponible,
+                'lat':        p.latitude,
+                'lng':        p.longitude,
+            })
+
+    _broadcast({
+        'type':        'incidents_update',
+        'app_incidents':   incidents,
+        'techniciens': techniciens,
+        'timestamp':   timezone.now().strftime('%H:%M:%S'),
+    })
+    return f'{len(incidents)} app_incidents, {len(techniciens)} techniciens broadcastés'
+
+
+# ── Tâche 2 : Notifier création d'un nouvel incident ─────────────────────────
+
+@shared_task(name='app_incidents.tasks.notifier_nouvel_incident')
+def notifier_nouvel_incident(incident_id: int):
+    """Appelée depuis la vue creer_incident après save()."""
+    from app_incidents.models import Incident
+    try:
+        inc = Incident.objects.select_related('zone', 'declarant').get(pk=incident_id)
+        _broadcast({
+            'type': 'incident_nouveau',
+            'incident': {
+                'id':       inc.pk,
+                'titre':    inc.titre,
+                'priorite': inc.priorite,
+                'statut':   inc.statut,
+                'statut_display': inc.get_statut_display(),
+                'lat':      inc.latitude,
+                'lng':      inc.longitude,
+                'adresse':  inc.adresse,
+                'color':    inc.priorite_color,
+                'cree_le':  inc.cree_le.strftime('%d/%m/%Y %H:%M'),
+                'declarant': inc.declarant.get_full_name() if inc.declarant else '',
+            }
+        })
+    except Incident.DoesNotExist:
+        pass
+
+
+# ── Tâche 3 : Notifier changement de statut ──────────────────────────────────
+
+@shared_task(name='app_incidents.tasks.notifier_statut')
+def notifier_statut(incident_id: int, statut: str, statut_display: str):
+    """Appelée depuis detail_incident après changement de statut."""
+    _broadcast({
+        'type':          'incident_statut',
+        'id':            incident_id,
+        'statut':        statut,
+        'statut_display': statut_display,
+    })
+
+
+# ── Tâche 4 : Broadcast position d'un technicien ─────────────────────────────
+
+@shared_task(name='app_incidents.tasks.broadcast_position_tech')
+def broadcast_position_tech(profil_id: int):
+    """Appelée depuis api_maj_position après save()."""
+    from app_incidents.models import Profil
+    try:
+        p = Profil.objects.select_related('user', 'zone').get(pk=profil_id)
+        _broadcast({
+            'type': 'position_update',
+            'technicien': {
+                'id':         p.user.pk,
+                'nom':        p.user.get_full_name() or p.user.username,
+                'specialite': p.get_specialite_display() if p.specialite else '',
+                'zone':       p.zone.nom if p.zone else '',
+                'disponible': p.disponible,
+                'lat':        p.latitude,
+                'lng':        p.longitude,
+            }
+        })
+    except Profil.DoesNotExist:
+        pass
+
+
+# ── Tâche 5 : Vérification SLA ───────────────────────────────────────────────
+
+@shared_task(name='app_incidents.tasks.verifier_sla')
+def verifier_sla():
+    """Vérifier les app_incidents qui dépassent leur SLA et alerter."""
+    from app_incidents.models import Incident
+
+    SLA_HEURES = {'P1': 4, 'P2': 8, 'P3': 24, 'P4': 72}
+    now = timezone.now()
+    alertes = []
+
+    for inc in Incident.objects.filter(
+        statut__in=['ouvert', 'analyse', 'assigne', 'intervention']
+    ):
+        sla_h = SLA_HEURES.get(inc.priorite, 24)
+        limite = inc.cree_le + timedelta(hours=sla_h)
+        restant = (limite - now).total_seconds() / 3600
+
+        if restant < 0:
+            alertes.append({'id': inc.pk, 'titre': inc.titre, 'depassement': True,
+                           'heures': abs(round(restant, 1))})
+        elif restant < 1:
+            alertes.append({'id': inc.pk, 'titre': inc.titre, 'depassement': False,
+                           'heures': round(restant, 1)})
+
+    if alertes:
+        _broadcast({'type': 'sla_alerte', 'alertes': alertes})
+
+    return f'{len(alertes)} alerte(s) SLA'
+</file>
+
+<file path="app_incidents/tests.py">
+from django.test import TestCase
+
+# Create your tests here.
+</file>
+
+<file path="app_incidents/views.py">
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth import login, logout, authenticate
+from django.contrib.auth.models import User
+from django.contrib import messages
+# Import différé des tâches Celery — robuste quel que soit le nom de l app
+def _get_task(name):
+    """Importer une tâche Celery par son nom court, indépendamment du nom de l app."""
+    try:
+        from app_incidentsp import tasks as t
+        return getattr(t, name, None)
+    except ImportError:
+        try:
+            from app_incidents import tasks as t
+            return getattr(t, name, None)
+        except ImportError:
+            return None
+from django.http import JsonResponse
+from django.db.models import Q, Count
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+import json
+
+from .models import Incident, Zone, Profil, HistoriqueStatut, Intervention, PhotoIncident
+from .forms import (IncidentForm, PhotoForm, StatutForm, AffectationForm,
+                    InterventionForm, ProfilForm, FiltreIncidentForm)
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+    if request.method == 'POST':
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+        user = authenticate(request, username=username, password=password)
+        if user:
+            login(request, user)
+            return redirect('dashboard')
+        messages.error(request, 'Identifiants incorrects.')
+    return render(request, 'app_incidents/login.html')
+
+
+def logout_view(request):
+    logout(request)
+    return redirect('login')
+
+
+@login_required
+def dashboard(request):
+    # Résolution du rôle — robuste contre profil manquant et superuser
+    if request.user.is_superuser:
+        role = 'admin'
+    else:
+        try:
+            role = request.user.profil.role
+        except Exception:
+            role = 'citoyen'
+    if role == 'technicien':
+        incidents = Incident.objects.filter(technicien_assigne=request.user).select_related('zone', 'declarant')
+    elif role == 'citoyen':
+        incidents = Incident.objects.filter(declarant=request.user).select_related('zone')
+    else:
+        incidents = Incident.objects.all().select_related('zone', 'declarant', 'technicien_assigne')
+
+    stats = {
+        'total': incidents.count(),
+        'ouverts': incidents.filter(statut='ouvert').count(),
+        'en_cours': incidents.filter(statut__in=['analyse', 'assigne', 'intervention']).count(),
+        'resolus': incidents.filter(statut__in=['resolu', 'cloture']).count(),
+        'p1': incidents.filter(priorite='P1').count(),
+    }
+    recents = incidents[:8]
+    incidents_json = _incidents_to_json(incidents)
+    techniciens = _techniciens_json()
+    zones = Zone.objects.all()
+    return render(request, 'app_incidents/dashboard.html', {
+        'stats': stats, 'recents': recents,
+        'incidents_json': incidents_json,
+        'techniciens_json': techniciens,
+        'zones': zones, 'role': role,
+    })
+
+
+@login_required
+def liste_incidents(request):
+    # Résolution du rôle — robuste contre profil manquant et superuser
+    if request.user.is_superuser:
+        role = 'admin'
+    else:
+        try:
+            role = request.user.profil.role
+        except Exception:
+            role = 'citoyen'
+    form = FiltreIncidentForm(request.GET)
+    if role == 'technicien':
+        qs = Incident.objects.filter(technicien_assigne=request.user)
+    elif role == 'citoyen':
+        qs = Incident.objects.filter(declarant=request.user)
+    else:
+        qs = Incident.objects.all()
+
+    if form.is_valid():
+        if form.cleaned_data.get('statut'):
+            qs = qs.filter(statut=form.cleaned_data['statut'])
+        if form.cleaned_data.get('priorite'):
+            qs = qs.filter(priorite=form.cleaned_data['priorite'])
+        if form.cleaned_data.get('categorie'):
+            qs = qs.filter(categorie=form.cleaned_data['categorie'])
+        if form.cleaned_data.get('q'):
+            q = form.cleaned_data['q']
+            qs = qs.filter(Q(titre__icontains=q) | Q(adresse__icontains=q) | Q(description__icontains=q))
+
+    qs = qs.select_related('zone', 'declarant', 'technicien_assigne').order_by('-cree_le')
+    return render(request, 'app_incidents/liste.html', {'app_incidents': qs, 'form': form, 'role': role})
+
+
+@login_required
+def creer_incident(request):
+    if request.method == 'POST':
+        form = IncidentForm(request.POST)
+        photo_form = PhotoForm(request.POST, request.FILES)
+        if form.is_valid():
+            incident = form.save(commit=False)
+            incident.declarant = request.user
+            incident.save()
+            HistoriqueStatut.objects.create(
+                incident=incident, nouveau_statut='ouvert',
+                commentaire='Incident créé', modifie_par=request.user
+            )
+            if request.FILES.get('image'):
+                photo = PhotoIncident(incident=incident)
+                photo.image = request.FILES['image']
+                photo.legende = request.POST.get('legende', '')
+                photo.save()
+            messages.success(request, f'Incident #{incident.pk} créé avec succès.')
+            # Notifier tous les clients WebSocket en temps réel
+            try:
+                task = _get_task('notifier_nouvel_incident')
+                if task: task.delay(incident.pk)
+            except Exception:
+                pass
+            return redirect('detail_incident', pk=incident.pk)
+    else:
+        form = IncidentForm()   # Pas de valeurs par défaut : le JS gère la localisation
+        photo_form = PhotoForm()
+
+    zones = Zone.objects.all()
+    return render(request, 'app_incidents/creer.html', {'form': form, 'photo_form': photo_form, 'zones': zones})
+
+
+@login_required
+def detail_incident(request, pk):
+    incident = get_object_or_404(Incident, pk=pk)
+    # Résolution du rôle — robuste contre profil manquant et superuser
+    if request.user.is_superuser:
+        role = 'admin'
+    else:
+        try:
+            role = request.user.profil.role
+        except Exception:
+            role = 'citoyen'
+
+    # Citoyen ne voit que ses propres app_incidents
+    if role == 'citoyen' and incident.declarant != request.user:
+        messages.error(request, 'Accès refusé.')
+        return redirect('dashboard')
+
+    statut_form = StatutForm(instance=incident)
+    affectation_form = AffectationForm(instance=incident)
+    intervention_form = InterventionForm()
+    photo_form = PhotoForm()
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'changer_statut' and role in ['admin', 'superviseur', 'technicien']:
+            ancien = incident.statut
+            statut_form = StatutForm(request.POST, instance=incident)
+            if statut_form.is_valid():
+                incident = statut_form.save()
+                if incident.statut in ['resolu', 'cloture']:
+                    incident.resolu_le = timezone.now()
+                    incident.save()
+                HistoriqueStatut.objects.create(
+                    incident=incident, ancien_statut=ancien,
+                    nouveau_statut=incident.statut,
+                    commentaire=request.POST.get('commentaire', ''),
+                    modifie_par=request.user
+                )
+                messages.success(request, 'Statut mis à jour.')
+                try:
+                    task = _get_task('notifier_statut')
+                    if task: task.delay(incident.pk, incident.statut, incident.get_statut_display())
+                except Exception:
+                    pass
+
+        elif action == 'affecter' and role in ['admin', 'superviseur']:
+            aff_form = AffectationForm(request.POST, instance=incident)
+            if aff_form.is_valid():
+                ancien = incident.statut
+                incident = aff_form.save(commit=False)
+                if incident.technicien_assigne and incident.statut == 'ouvert':
+                    incident.statut = 'assigne'
+                incident.save()
+                HistoriqueStatut.objects.create(
+                    incident=incident, ancien_statut=ancien,
+                    nouveau_statut=incident.statut,
+                    commentaire=f"Affecté à {incident.technicien_assigne}",
+                    modifie_par=request.user
+                )
+                messages.success(request, f'Incident affecté à {incident.technicien_assigne}.')
+
+        elif action == 'intervention' and role in ['admin', 'superviseur', 'technicien']:
+            int_form = InterventionForm(request.POST)
+            if int_form.is_valid():
+                interv = int_form.save(commit=False)
+                interv.incident = incident
+                interv.technicien = request.user
+                interv.debut = timezone.now()
+                interv.fin = timezone.now()
+                interv.save()
+                messages.success(request, 'Rapport d\'intervention enregistré.')
+
+        elif action == 'photo':
+            pf = PhotoForm(request.POST, request.FILES)
+            if pf.is_valid() and request.FILES.get('image'):
+                photo = pf.save(commit=False)
+                photo.incident = incident
+                photo.save()
+                messages.success(request, 'Photo ajoutée.')
+
+        elif action == 'maj_coords' and role in ['admin', 'superviseur']:
+            try:
+                lat = float(request.POST.get('latitude', '').replace(',', '.'))
+                lng = float(request.POST.get('longitude', '').replace(',', '.'))
+                # Validation bounding box Maroc
+                if 27.0 <= lat <= 36.0 and -14.0 <= lng <= -1.0:
+                    incident.latitude  = lat
+                    incident.longitude = lng
+                    adresse = request.POST.get('adresse', '').strip()
+                    if adresse:
+                        incident.adresse = adresse
+                    # Inclure mis_a_jour_le pour que auto_now soit pris en compte
+                    incident.save(update_fields=['latitude', 'longitude', 'adresse', 'mis_a_jour_le'])
+                    incident.refresh_from_db()  # Recharger depuis DB pour éviter cache ORM
+                    HistoriqueStatut.objects.create(
+                        incident=incident,
+                        ancien_statut=incident.statut,
+                        nouveau_statut=incident.statut,
+                        commentaire=f'Coordonnées GPS mises à jour : {lat:.5f}, {lng:.5f}',
+                        modifie_par=request.user
+                    )
+                    messages.success(request, f'Coordonnées mises à jour : {lat:.5f}, {lng:.5f}')
+                    try:
+                        task = _get_task('broadcast_position_tech')
+                        if task: task.delay(incident.declarant.profil.pk if hasattr(incident.declarant, 'profil') else 0)
+                    except Exception:
+                        pass
+                    return redirect('detail_incident', pk=pk)
+                else:
+                    messages.error(request, 'Coordonnées hors du territoire Maroc (lat 27–36, lng -14 à -1).')
+            except (ValueError, TypeError):
+                messages.error(request, 'Coordonnées invalides. Veuillez cliquer sur la carte.')
+
+        return redirect('detail_incident', pk=pk)
+
+    techniciens = User.objects.filter(profil__role='technicien').select_related('profil')
+    return render(request, 'app_incidents/detail.html', {
+        'incident': incident, 'role': role,
+        'statut_form': statut_form, 'affectation_form': affectation_form,
+        'intervention_form': intervention_form, 'photo_form': photo_form,
+        'techniciens': techniciens,
+    })
+
+
+@login_required
+def carte(request):
+    # Résolution du rôle — robuste contre profil manquant et superuser
+    if request.user.is_superuser:
+        role = 'admin'
+    else:
+        try:
+            role = request.user.profil.role
+        except Exception:
+            role = 'citoyen'
+    if role == 'technicien':
+        incidents = Incident.objects.filter(technicien_assigne=request.user)
+    elif role == 'citoyen':
+        incidents = Incident.objects.filter(declarant=request.user)
+    else:
+        incidents = Incident.objects.exclude(statut='cloture')
+
+    incidents_json = _incidents_to_json(incidents)
+    techniciens_json = _techniciens_json()
+    return render(request, 'app_incidents/carte.html', {
+        'incidents_json': incidents_json,
+        'techniciens_json': techniciens_json,
+        'role': role,
+    })
+
+
+@login_required
+def stats(request):
+    # Résolution du rôle — robuste contre profil manquant et superuser
+    if request.user.is_superuser:
+        role = 'admin'
+    else:
+        try:
+            role = request.user.profil.role
+        except Exception:
+            role = 'citoyen'
+    if role not in ['admin', 'superviseur', 'manager']:
+        return redirect('dashboard')
+    all_incidents = Incident.objects.all()
+    par_priorite = list(all_incidents.values('priorite').annotate(total=Count('id')))
+    par_statut = list(all_incidents.values('statut').annotate(total=Count('id')))
+    par_categorie = list(all_incidents.values('categorie').annotate(total=Count('id')))
+    par_zone = list(all_incidents.values('zone__nom').annotate(total=Count('id')))
+    return render(request, 'app_incidents/stats.html', {
+        'par_priorite': json.dumps(par_priorite),
+        'par_statut': json.dumps(par_statut),
+        'par_categorie': json.dumps(par_categorie),
+        'par_zone': json.dumps(par_zone),
+        'total': all_incidents.count(),
+        'resolus': all_incidents.filter(statut__in=['resolu', 'cloture']).count(),
+        'p1_urgents': all_incidents.filter(priorite='P1', statut__in=['ouvert', 'analyse', 'assigne', 'intervention']).count(),
+    })
+
+
+@login_required
+def profil_view(request):
+    user = request.user
+    profil, _ = Profil.objects.get_or_create(user=user)
+    if request.method == 'POST':
+        form = ProfilForm(request.POST, request.FILES, instance=profil)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Profil mis à jour.')
+            return redirect('profil')
+    else:
+        form = ProfilForm(instance=profil)
+    return render(request, 'app_incidents/profil.html', {'form': form, 'profil': profil})
+
+
+# ── API JSON ──────────────────────────────────────────────────────────────────
+def api_incidents(request):
+    incidents = Incident.objects.exclude(statut='cloture')
+    data = _incidents_to_json(incidents)
+    return JsonResponse({'app_incidents': json.loads(data)})
+
+
+def api_techniciens(request):
+    data = json.loads(_techniciens_json())
+    return JsonResponse({'techniciens': data})
+
+
+@login_required
+def api_maj_position(request):
+    if request.method != 'POST':
+        return JsonResponse({'ok': False, 'error': 'Methode non autorisee'}, status=405)
+    try:
+        body = json.loads(request.body)
+        lat = float(body.get('latitude', 0))
+        lng = float(body.get('longitude', 0))
+        disponible = bool(body.get('disponible', True))
+        if not (27.0 <= lat <= 36.0 and -14.0 <= lng <= -1.0):
+            return JsonResponse({'ok': False, 'error': 'Coordonnees hors Maroc'}, status=400)
+        profil, _ = Profil.objects.get_or_create(user=request.user)
+        profil.latitude   = lat
+        profil.longitude  = lng
+        profil.disponible = disponible
+        profil.save(update_fields=['latitude', 'longitude', 'disponible'])
+        # Broadcast temps réel via WebSocket
+        try:
+            task = _get_task('broadcast_position_tech')
+            if task: task.delay(profil.pk)
+        except Exception:
+            pass
+        return JsonResponse({
+            'ok': True, 'lat': lat, 'lng': lng,
+            'disponible': disponible,
+            'nom': request.user.get_full_name() or request.user.username,
+        })
+    except (ValueError, TypeError, json.JSONDecodeError) as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+
+
+@login_required
+def position_techniciens(request):
+    try:
+        role = request.user.profil.role
+    except Exception:
+        role = 'citoyen'
+    if request.user.is_superuser:
+        role = 'admin'
+
+    techniciens = Profil.objects.filter(
+        role='technicien'
+    ).select_related('user', 'zone').order_by('disponible', 'user__last_name')
+
+    tech_list = []
+    for p in techniciens:
+        tech_list.append({
+            'id': p.user.pk,
+            'nom': p.user.get_full_name() or p.user.username,
+            'specialite': p.get_specialite_display() if p.specialite else '-',
+            'zone': p.zone.nom if p.zone else '-',
+            'disponible': p.disponible,
+            'lat': p.latitude,
+            'lng': p.longitude,
+            'has_pos': bool(p.latitude and p.longitude),
+        })
+
+    incidents_actifs = Incident.objects.filter(
+        statut__in=['ouvert', 'analyse', 'assigne', 'intervention']
+    ).select_related('zone', 'technicien_assigne')
+
+    return render(request, 'app_incidents/position_techniciens.html', {
+        'techniciens': tech_list,
+        'techniciens_json': json.dumps(tech_list),
+        'incidents_json': _incidents_to_json(incidents_actifs),
+        'nb_dispo': sum(1 for t in tech_list if t['disponible']),
+        'nb_total': len(tech_list),
+        'nb_avec_pos': sum(1 for t in tech_list if t['has_pos']),
+        'role': role,
+    })
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+def _incidents_to_json(qs):
+    data = []
+    for inc in qs.select_related('zone', 'declarant', 'technicien_assigne'):
+        data.append({
+            'id': inc.pk,
+            'titre': inc.titre,
+            'categorie': inc.get_categorie_display(),
+            'type': inc.get_type_incident_display(),
+            'priorite': inc.priorite,
+            'statut': inc.get_statut_display(),
+            'statut_code': inc.statut,
+            'lat': inc.latitude,
+            'lng': inc.longitude,
+            'adresse': inc.adresse,
+            'zone': inc.zone.nom if inc.zone else '',
+            'declarant': inc.declarant.get_full_name() or inc.declarant.username if inc.declarant else '',
+            'technicien': inc.technicien_assigne.get_full_name() if inc.technicien_assigne else '',
+            'color': inc.priorite_color,
+            'cree_le': inc.cree_le.strftime('%d/%m/%Y %H:%M'),
+        })
+    return json.dumps(data)
+
+
+def _techniciens_json():
+    data = []
+    for p in Profil.objects.filter(role='technicien').select_related('user', 'zone'):
+        if p.latitude and p.longitude:
+            data.append({
+                'id': p.user.pk,
+                'nom': p.user.get_full_name() or p.user.username,
+                'specialite': p.get_specialite_display(),
+                'disponible': p.disponible,
+                'lat': p.latitude,
+                'lng': p.longitude,
+                'zone': p.zone.nom if p.zone else '',
+            })
+    return json.dumps(data)
+</file>
+
+<file path="app_utilisateurs/migrations/__init__.py">
+
+</file>
+
+<file path="app_utilisateurs/__init__.py">
+def views_admin(request):
+    return None
+</file>
+
+<file path="app_utilisateurs/admin.py">
+from django.contrib import admin
+
+# Register your models here.
+</file>
+
+<file path="app_utilisateurs/apps.py">
+from django.apps import AppConfig
+
+
+class AppUsersConfig(AppConfig):
+    name = 'app_utilisateurs'
+</file>
+
+<file path="app_utilisateurs/context_processors.py">
+def user_role(request):
+    """
+    Injecte la variable 'user_role' dans tous les templates.
+    Sécurisé même si le profil n'existe pas.
+    """
+    role = ''
+    if request.user.is_authenticated:
+        if request.user.is_superuser:
+            role = 'admin'
+        else:
+            try:
+                role = request.user.profil.role
+            except Exception:
+                role = ''
+    return {'user_role': role}
+</file>
+
+<file path="app_utilisateurs/forms_users.py">
+from django import forms
+from django.contrib.auth.models import User
+from django.contrib.auth.forms import UserCreationForm
+from app_incidents.models import Profil, Zone
+
+
+class UserCreerForm(UserCreationForm):
+    """Formulaire de création d'un nouvel utilisateur + profil."""
+    first_name = forms.CharField(
+        max_length=50, label="Prénom",
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Prénom'}),
+    )
+    last_name = forms.CharField(
+        max_length=50, label="Nom",
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nom de famille'}),
+    )
+    email = forms.EmailField(
+        required=False, label="Email",
+        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'email@redal.ma'}),
+    )
+
+    class Meta:
+        model = User
+        fields = ['username', 'first_name', 'last_name', 'email', 'password1', 'password2']
+        widgets = {
+            'username': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Identifiant de connexion'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['password1'].widget = forms.PasswordInput(
+            attrs={'class': 'form-control', 'placeholder': 'Mot de passe'}
+        )
+        self.fields['password2'].widget = forms.PasswordInput(
+            attrs={'class': 'form-control', 'placeholder': 'Confirmer le mot de passe'}
+        )
+        self.fields['password1'].label = "Mot de passe"
+        self.fields['password2'].label = "Confirmation"
+        # Messages d'aide simplifiés
+        self.fields['username'].help_text = "Lettres, chiffres et @/./+/-/_ uniquement."
+        self.fields['password1'].help_text = "8 caractères minimum."
+        self.fields['password2'].help_text = ""
+
+
+class UserModifierForm(forms.ModelForm):
+    """Formulaire de modification des infos de base d'un utilisateur."""
+    class Meta:
+        model = User
+        fields = ['first_name', 'last_name', 'email', 'is_active']
+        widgets = {
+            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'last_name':  forms.TextInput(attrs={'class': 'form-control'}),
+            'email':      forms.EmailInput(attrs={'class': 'form-control'}),
+            'is_active':  forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+        labels = {
+            'first_name': 'Prénom',
+            'last_name':  'Nom',
+            'email':      'Email',
+            'is_active':  'Compte actif',
+        }
+
+
+class ProfilRoleForm(forms.ModelForm):
+    """Formulaire de gestion du rôle, spécialité et zone d'un profil."""
+    class Meta:
+        model = Profil
+        fields = ['role', 'telephone', 'specialite', 'zone', 'disponible']
+        widgets = {
+            'role':       forms.Select(attrs={'class': 'form-select'}),
+            'telephone':  forms.TextInput(attrs={'class': 'form-control', 'placeholder': '+212 6XX XXX XXX'}),
+            'specialite': forms.Select(attrs={'class': 'form-select'}),
+            'zone':       forms.Select(attrs={'class': 'form-select'}),
+            'disponible': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+        labels = {
+            'role':       'Rôle / Permission',
+            'telephone':  'Téléphone',
+            'specialite': 'Spécialité technique',
+            'zone':       'Zone d\'intervention',
+            'disponible': 'Disponible pour intervention',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['zone'].queryset = Zone.objects.all().order_by('nom')
+        self.fields['zone'].empty_label = "— Toutes zones —"
+        self.fields['zone'].required = False
+        self.fields['specialite'].required = False
+
+
+class MotDePasseResetForm(forms.Form):
+    """Formulaire de réinitialisation du mot de passe par l'admin."""
+    password1 = forms.CharField(
+        label="Nouveau mot de passe",
+        widget=forms.PasswordInput(attrs={'class': 'form-control'}),
+        min_length=8,
+    )
+    password2 = forms.CharField(
+        label="Confirmer le mot de passe",
+        widget=forms.PasswordInput(attrs={'class': 'form-control'}),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        p1 = cleaned.get('password1')
+        p2 = cleaned.get('password2')
+        if p1 and p2 and p1 != p2:
+            raise forms.ValidationError("Les deux mots de passe ne correspondent pas.")
+        return cleaned
+</file>
+
+<file path="app_utilisateurs/models.py">
+from django.db import models
+
+# Create your models here.
+</file>
+
+<file path="app_utilisateurs/tests.py">
+from django.test import TestCase
+
+# Create your tests here.
+</file>
+
+<file path="app_utilisateurs/views_users.py">
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.contrib import messages
+from django.db.models import Q, Count
+
+from app_incidents.models import Profil, Zone
+from app_utilisateurs.forms_users import UserCreerForm, UserModifierForm, ProfilRoleForm, MotDePasseResetForm
+
+
+def _require_admin(request):
+    """
+    Retourne True si l'utilisateur a le rôle admin dans son profil
+    OU s'il est superuser Django (createsuperuser).
+    Robuste même si le profil n'existe pas (RelatedObjectDoesNotExist).
+    """
+    if request.user.is_superuser:
+        return True
+    try:
+        return request.user.profil.role == 'admin'
+    except Exception:
+        return False
+
+
+# ─── Liste des utilisateurs ───────────────────────────────────────────────────
+
+@login_required
+def liste_utilisateurs(request):
+    if not _require_admin(request):
+        messages.error(request, "Accès réservé aux administrateurs.")
+        return redirect('dashboard')
+
+    q = request.GET.get('q', '').strip()
+    role_filtre = request.GET.get('role', '')
+
+    qs = User.objects.select_related('profil', 'profil__zone').prefetch_related('a2f').order_by('last_name', 'first_name')
+
+    if q:
+        qs = qs.filter(
+            Q(username__icontains=q) |
+            Q(first_name__icontains=q) |
+            Q(last_name__icontains=q) |
+            Q(email__icontains=q)
+        )
+    if role_filtre:
+        qs = qs.filter(profil__role=role_filtre)
+
+    # Compteurs par rôle pour les badges
+    compteurs = {}
+    for r, _ in Profil.ROLE_CHOICES:
+        compteurs[r] = Profil.objects.filter(role=r).count()
+
+    return render(request, 'app_utilisateurs/liste.html', {
+        'utilisateurs': qs,
+        'q': q,
+        'role_filtre': role_filtre,
+        'role_choices': Profil.ROLE_CHOICES,
+        'compteurs': compteurs,
+        'role': 'admin',
+    })
+
+
+# ─── Créer un utilisateur ─────────────────────────────────────────────────────
+
+@login_required
+def creer_utilisateur(request):
+    if not _require_admin(request):
+        messages.error(request, "Accès réservé aux administrateurs.")
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        user_form  = UserCreerForm(request.POST)
+        profil_form = ProfilRoleForm(request.POST)
+        if user_form.is_valid() and profil_form.is_valid():
+            user = user_form.save(commit=False)
+            user.first_name = user_form.cleaned_data['first_name']
+            user.last_name  = user_form.cleaned_data['last_name']
+            user.email      = user_form.cleaned_data.get('email', '')
+            # Accès admin Django si rôle admin
+            if profil_form.cleaned_data.get('role') == 'admin':
+                user.is_staff = True
+            user.save()
+
+            profil = profil_form.save(commit=False)
+            profil.user = user
+            profil.save()
+
+            messages.success(request, f"Utilisateur « {user.get_full_name() or user.username} » créé avec succès.")
+            return redirect('liste_utilisateurs')
+    else:
+        user_form   = UserCreerForm()
+        profil_form = ProfilRoleForm()
+
+    return render(request, 'app_utilisateurs/form.html', {
+        'user_form':   user_form,
+        'profil_form': profil_form,
+        'action':      'Créer',
+        'role': 'admin',
+    })
+
+
+# ─── Modifier un utilisateur ──────────────────────────────────────────────────
+
+@login_required
+def modifier_utilisateur(request, pk):
+    if not _require_admin(request):
+        messages.error(request, "Accès réservé aux administrateurs.")
+        return redirect('dashboard')
+
+    utilisateur = get_object_or_404(User, pk=pk)
+    profil, _   = Profil.objects.get_or_create(user=utilisateur)
+
+    if request.method == 'POST':
+        user_form   = UserModifierForm(request.POST, instance=utilisateur)
+        profil_form = ProfilRoleForm(request.POST, instance=profil)
+        if user_form.is_valid() and profil_form.is_valid():
+            user = user_form.save(commit=False)
+            # Sync is_staff avec le rôle admin
+            user.is_staff = (profil_form.cleaned_data.get('role') == 'admin')
+            user.save()
+            profil_form.save()
+            messages.success(request, f"Profil de « {utilisateur.get_full_name() or utilisateur.username} » mis à jour.")
+            return redirect('liste_utilisateurs')
+    else:
+        user_form   = UserModifierForm(instance=utilisateur)
+        profil_form = ProfilRoleForm(instance=profil)
+
+    return render(request, 'app_utilisateurs/form.html', {
+        'user_form':   user_form,
+        'profil_form': profil_form,
+        'action':      'Modifier',
+        'utilisateur': utilisateur,
+        'role': 'admin',
+    })
+
+
+# ─── Réinitialiser le mot de passe ───────────────────────────────────────────
+
+@login_required
+def reset_mot_de_passe(request, pk):
+    if not _require_admin(request):
+        messages.error(request, "Accès réservé aux administrateurs.")
+        return redirect('dashboard')
+
+    utilisateur = get_object_or_404(User, pk=pk)
+
+    if request.method == 'POST':
+        form = MotDePasseResetForm(request.POST)
+        if form.is_valid():
+            utilisateur.set_password(form.cleaned_data['password1'])
+            utilisateur.save()
+            messages.success(request, f"Mot de passe de « {utilisateur.username} » réinitialisé.")
+            return redirect('liste_utilisateurs')
+    else:
+        form = MotDePasseResetForm()
+
+    return render(request, 'app_utilisateurs/reset_mdp.html', {
+        'form': form,
+        'utilisateur': utilisateur,
+        'role': 'admin',
+    })
+
+
+# ─── Supprimer un utilisateur ─────────────────────────────────────────────────
+
+@login_required
+def supprimer_utilisateur(request, pk):
+    if not _require_admin(request):
+        messages.error(request, "Accès réservé aux administrateurs.")
+        return redirect('dashboard')
+
+    utilisateur = get_object_or_404(User, pk=pk)
+
+    # Empêcher la suppression de son propre compte
+    if utilisateur == request.user:
+        messages.error(request, "Vous ne pouvez pas supprimer votre propre compte.")
+        return redirect('liste_utilisateurs')
+
+    if request.method == 'POST':
+        nom = utilisateur.get_full_name() or utilisateur.username
+        utilisateur.delete()
+        messages.success(request, f"Utilisateur « {nom} » supprimé.")
+        return redirect('liste_utilisateurs')
+
+    return render(request, 'app_utilisateurs/confirmer_suppression.html', {
+        'utilisateur': utilisateur,
+        'role': 'admin',
+    })
+
+
+# ─── Activer / Désactiver A2F ─────────────────────────────────────────────────
+
+@login_required
+def toggle_a2f(request, pk):
+    if not _require_admin(request):
+        messages.error(request, "Accès réservé aux administrateurs.")
+        return redirect('dashboard')
+
+    utilisateur = get_object_or_404(User, pk=pk)
+
+    if request.method == 'POST':
+        try:
+            from app_authentification.models import ProfilA2F
+            profil_a2f, created = ProfilA2F.objects.get_or_create(user=utilisateur)
+            if profil_a2f.a2f_active:
+                profil_a2f.a2f_active    = False
+                profil_a2f.setup_complet = False
+                profil_a2f.secret        = ''
+                profil_a2f.save()
+                messages.success(request, f"A2F désactivée pour {utilisateur.username}.")
+            else:
+                messages.info(request, f"L'utilisateur doit activer l'A2F lui-même depuis son profil.")
+        except Exception as e:
+            messages.error(request, f"Erreur : {e}")
+
+    return redirect('liste_utilisateurs')
+</file>
+
+<file path="app_authentication/migrations/__init__.py">
+
+</file>
+
+<file path="app_authentication/migrations/0001_initial.py">
+# Generated by Django 6.0.6 on 2026-07-06 12:27
+
+import django.db.models.deletion
+from django.conf import settings
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name='UserProfile',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('otp_secret', models.CharField(blank=True, max_length=32)),
+                ('otp_enabled', models.BooleanField(default=False)),
+                ('user', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL)),
+            ],
+        ),
+    ]
+</file>
+
+<file path="app_authentication/__init__.py">
+
+</file>
+
+<file path="app_authentication/admin.py">
+from django.contrib import admin
+
+# Register your models here.
+</file>
+
+<file path="app_authentication/apps.py">
+from django.apps import AppConfig
+
+class AppAuthentificationConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'app_authentification'
+    verbose_name = 'Authentification Majal'
+</file>
+
+<file path="app_authentication/forms.py">
+from django import forms
+from django_recaptcha.fields import ReCaptchaField
+from django_recaptcha.widgets import ReCaptchaV2Checkbox
+
+
+class LoginCaptchaForm(forms.Form):
+    username = forms.CharField(
+        label="Identifiant",
+        max_length=150,
+        widget=forms.TextInput(attrs={
+            'class':       'form-control',
+            'placeholder': 'Votre identifiant',
+            'autofocus':   True,
+        })
+    )
+    password = forms.CharField(
+        label="Mot de passe",
+        widget=forms.PasswordInput(attrs={
+            'class':       'form-control',
+            'placeholder': 'Votre mot de passe',
+        })
+    )
+    captcha = ReCaptchaField(
+        widget=ReCaptchaV2Checkbox()
+    )
+
+
+class CodeOTPForm(forms.Form):
+    code = forms.CharField(
+        label="Code A2F",
+        max_length=6,
+        min_length=6,
+        widget=forms.TextInput(attrs={
+            'class':          'form-control text-center',
+            'placeholder':    '000000',
+            'maxlength':      '6',
+            'inputmode':      'numeric',
+            'pattern':        '[0-9]*',
+            'autocomplete':   'one-time-code',
+            'style':          'font-size:1.8rem;letter-spacing:.4em;font-weight:700;',
+        })
+    )
+
+    def clean_code(self):
+        code = self.cleaned_data.get('code', '').strip().replace(' ', '')
+        if not code.isdigit():
+            raise forms.ValidationError("Le code doit contenir uniquement des chiffres.")
+        if len(code) != 6:
+            raise forms.ValidationError("Le code doit contenir exactement 6 chiffres.")
+        return code
+</file>
+
+<file path="app_authentication/models.py">
+import pyotp
+from django.contrib.auth.models import User
+from django.db import models
+
+
+class ProfilA2F(models.Model):
+    """Stocke le secret OTP TOTP par utilisateur pour l'A2F."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="a2f")
+    secret = models.CharField(max_length=64, blank=True)
+    a2f_active = models.BooleanField(default=False)
+    setup_complet = models.BooleanField(default=False)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    mis_a_jour_le = models.DateTimeField(auto_now=True)
+
+    def generer_secret(self):
+        """Génère un nouveau secret TOTP."""
+        self.secret = pyotp.random_base32()
+        self.save(update_fields=["secret"])
+        return self.secret
+
+    def get_totp(self):
+        """Retourne l'objet TOTP pour vérification."""
+        return pyotp.TOTP(self.secret)
+
+    def get_provisioning_uri(self):
+        """URI pour le QR code (compatible Google Authenticator, Authy…)."""
+        totp = self.get_totp()
+        return totp.provisioning_uri(
+            name=self.user.email or self.user.username, issuer_name="REDAL Rabat"
+        )
+
+    def verifier_code(self, code):
+        """Vérifie le code OTP — accepte ±1 intervalle de 30s."""
+        totp = self.get_totp()
+        return totp.verify(code, valid_window=1)
+
+    class Meta:
+        verbose_name = "Profil A2F"
+
+    def __str__(self):
+        return (
+            f"A2F — {self.user.username} ({'actif' if self.a2f_active else 'inactif'})"
+        )
+</file>
+
+<file path="app_authentication/tests.py">
+from django.test import TestCase
+
+# Create your tests here.
+</file>
+
+<file path="app_authentication/urls.py">
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path('login/',             views.login_view,     name='login'),
+    path('logout/',            views.logout_view,    name='logout'),
+    path('a2f/verifier/',      views.a2f_verify,     name='a2f_verify'),
+    path('a2f/configurer/',    views.a2f_setup,      name='a2f_setup'),
+    path('a2f/desactiver/',    views.a2f_desactiver, name='a2f_desactiver'),
+    path('a2f/statut/',        views.a2f_status,     name='a2f_status'),
+]
+</file>
+
+<file path="app_authentication/views.py">
+import base64
+import io
+
+import qrcode
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from .forms import CodeOTPForm, LoginCaptchaForm
+from .models import ProfilA2F
+
+# ── Étape 1 : Login + CAPTCHA ─────────────────────────────────────────────────
+
+
+def login_view(request):
+    """Connexion avec CAPTCHA — redirige vers A2F si activée."""
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+
+    form = LoginCaptchaForm(request.POST or None)
+
+    if request.method == "POST":
+        if form.is_valid():
+            username = form.cleaned_data["username"]
+            password = form.cleaned_data["password"]
+            user = authenticate(request, username=username, password=password)
+
+            if user is not None:
+                if not user.is_active:
+                    messages.error(request, "Ce compte est désactivé.")
+                    return render(
+                        request, "app_authentification/login.html", {"form": form}
+                    )
+
+                # Vérifier si A2F est activée pour cet utilisateur
+                try:
+                    profil_a2f = user.a2f
+                    a2f_active = profil_a2f.a2f_active and profil_a2f.setup_complet
+                except ProfilA2F.DoesNotExist:
+                    a2f_active = False
+
+                if a2f_active:
+                    # Stocker l'user en session sans le connecter
+                    request.session["a2f_user_id"] = user.pk
+                    request.session["a2f_username"] = user.username
+                    return redirect("a2f_verify")
+                else:
+                    # Pas d'A2F — connexion directe
+                    login(request, user)
+                    messages.success(
+                        request, f"Bienvenue, {user.get_full_name() or user.username} !"
+                    )
+                    return redirect(request.GET.get("next", "dashboard"))
+            else:
+                messages.error(request, "Identifiant ou mot de passe incorrect.")
+        else:
+            # Erreur CAPTCHA ou formulaire
+            if form.errors.get("captcha"):
+                messages.error(request, "Code CAPTCHA incorrect. Veuillez réessayer.")
+
+    return render(request, "app_authentification/login.html", {"form": form})
+
+
+def logout_view(request):
+    logout(request)
+    return redirect("login")
+
+
+# ── Étape 2 : Vérification code OTP ──────────────────────────────────────────
+
+
+def a2f_verify(request):
+    """Deuxième étape : saisir le code OTP de l'application mobile."""
+    user_id = request.session.get("a2f_user_id")
+    if not user_id:
+        return redirect("login")
+
+    from django.contrib.auth.models import User
+
+    try:
+        user = User.objects.get(pk=user_id)
+    except User.DoesNotExist:
+        return redirect("login")
+
+    form = CodeOTPForm(request.POST or None)
+
+    if request.method == "POST":
+        if form.is_valid():
+            code = form.cleaned_data["code"].replace(" ", "")
+            try:
+                profil_a2f = user.a2f
+                if profil_a2f.verifier_code(code):
+                    # Code valide — connexion
+                    del request.session["a2f_user_id"]
+                    login(
+                        request,
+                        user,
+                        backend="django.contrib.auth.backends.ModelBackend",
+                    )
+                    messages.success(
+                        request, f"Bienvenue, {user.get_full_name() or user.username} !"
+                    )
+                    return redirect("dashboard")
+                else:
+                    messages.error(request, "Code incorrect ou expiré. Réessayez.")
+            except ProfilA2F.DoesNotExist:
+                messages.error(request, "Configuration A2F introuvable.")
+                return redirect("login")
+
+    return render(
+        request,
+        "app_authentification/a2f_verify.html",
+        {
+            "form": form,
+            "username": user.get_full_name() or user.username,
+        },
+    )
+
+
+# ── Setup A2F — Activer l'A2F sur son compte ─────────────────────────────────
+
+
+@login_required
+def a2f_setup(request):
+    """Page de configuration A2F : affiche le QR code à scanner."""
+    profil_a2f, created = ProfilA2F.objects.get_or_create(user=request.user)
+
+    if created or not profil_a2f.secret:
+        profil_a2f.generer_secret()
+
+    # Générer le QR code en base64
+    uri = profil_a2f.get_provisioning_uri()
+    qr = qrcode.QRCode(
+        version=1,
+        box_size=6,
+        border=4,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
+    )
+    qr.add_data(uri)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#1B3A6B", back_color="white")
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    qr_b64 = base64.b64encode(buffer.getvalue()).decode()
+
+    form = CodeOTPForm(request.POST or None)
+
+    if request.method == "POST" and form.is_valid():
+        code = form.cleaned_data["code"].replace(" ", "")
+        if profil_a2f.verifier_code(code):
+            profil_a2f.a2f_active = True
+            profil_a2f.setup_complet = True
+            profil_a2f.save(update_fields=["a2f_active", "setup_complet"])
+            messages.success(
+                request,
+                "✓ A2F activée avec succès ! Votre compte est maintenant sécurisé.",
+            )
+            return redirect("a2f_status")
+        else:
+            messages.error(
+                request, "Code incorrect. Scannez à nouveau le QR code et réessayez."
+            )
+
+    return render(
+        request,
+        "app_authentification/a2f_setup.html",
+        {
+            "form": form,
+            "qr_b64": qr_b64,
+            "secret": profil_a2f.secret,
+            "profil_a2f": profil_a2f,
+        },
+    )
+
+
+@login_required
+def a2f_desactiver(request):
+    """Désactiver l'A2F après confirmation OTP."""
+    form = CodeOTPForm(request.POST or None)
+
+    if request.method == "POST" and form.is_valid():
+        code = form.cleaned_data["code"].replace(" ", "")
+        try:
+            profil_a2f = request.user.a2f
+            if profil_a2f.verifier_code(code):
+                profil_a2f.a2f_active = False
+                profil_a2f.setup_complet = False
+                profil_a2f.secret = ""
+                profil_a2f.save()
+                messages.success(request, "A2F désactivée.")
+                return redirect("a2f_status")
+            else:
+                messages.error(request, "Code incorrect.")
+        except ProfilA2F.DoesNotExist:
+            return redirect("a2f_status")
+
+    return render(request, "app_authentification/a2f_desactiver.html", {"form": form})
+
+
+@login_required
+def a2f_status(request):
+    """Page de statut A2F dans le profil."""
+    try:
+        profil_a2f = request.user.a2f
+    except ProfilA2F.DoesNotExist:
+        profil_a2f = None
+
+    return render(
+        request,
+        "app_authentification/a2f_status.html",
+        {
+            "profil_a2f": profil_a2f,
+        },
+    )
+</file>
+
+<file path="Majal_Incidents/__init__.py">
+
+</file>
+
+<file path="Majal_Incidents/asgi.py">
+"""
+ASGI config for Majal_Incidents project.
+
+It exposes the ASGI callable as a module-level variable named ``application``.
+
+For more information on this file, see
+https://docs.djangoproject.com/en/6.0/howto/deployment/asgi/
+"""
+
+import os
+
+from django.core.asgi import get_asgi_application
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'Majal_Incidents.settings')
+
+application = get_asgi_application()
+</file>
+
+<file path="Majal_Incidents/settings.py">
+"""
+Django settings for Majal_Incidents project.
+
+Generated by 'django-admin startproject' using Django 6.0.6.
+
+For more information on this file, see
+https://docs.djangoproject.com/en/6.0/topics/settings/
+
+For the full list of settings and their values, see
+https://docs.djangoproject.com/en/6.0/ref/settings/
+"""
+import os
+from pathlib import Path
+
+# Build paths inside the project like this: BASE_DIR / 'subdir'.
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+# Quick-start development settings - unsuitable for production
+# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
+
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = 'django-insecure-n5*3qn^g3$iwy7d&p-h(cq2sea)pum#n6rf1yie)h!+&2eig*r'
+
+# SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = True
+
+ALLOWED_HOSTS = []
+
+
+# Application definition
+
+INSTALLED_APPS = [
+    'app_management',
+    'app_authentication',
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+]
+
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+]
+
+ROOT_URLCONF = 'Majal_Incidents.urls'
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [BASE_DIR / 'templates']
+        ,
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = 'Majal_Incidents.wsgi.application'
+
+
+# Database
+# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.sqlite3',
+#         'NAME': BASE_DIR / 'db.sqlite3',
+#     }
+# }
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': 'majal_incidents',
+        'USER': 'root',
+        'PASSWORD': '6767',
+        'HOST': 'localhost',
+        'PORT': '3306',
+        'OPTIONS': {
+            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'"
+        },
+    }
+}
+# Password validation
+# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
+
+AUTH_PASSWORD_VALIDATORS = [
+    # {
+    #     'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+    # },
+    # {
+    #     'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+    # },
+    # {
+    #     'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+    # },
+    # {
+    #     'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+    # },
+]
+
+
+# Internationalization
+# https://docs.djangoproject.com/en/6.0/topics/i18n/
+
+LANGUAGE_CODE = 'fr'
+
+TIME_ZONE = 'UTC'
+
+USE_I18N = True
+
+USE_TZ = True
+
+
+# Static files (CSS, JavaScript, Images)
+# https://docs.djangoproject.com/en/6.0/howto/static-files/
+
+# ========================
+# STATIC FILES (IMPORTANT 🔥)
+# ========================
+STATIC_URL = '/static/'
+
+# 👉 dossier principal (dev)
+STATICFILES_DIRS = [
+    BASE_DIR / 'static',
+]
+
+# 👉 dossier final (prod)
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# ========================
+# MEDIA
+# ========================
+MEDIA_URL = '/media/'
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+# ========================
+# MEDIA
+# ========================
+</file>
+
+<file path="Majal_Incidents/urls.py">
+"""
+URL configuration for Majal_Incidents project.
+
+The `urlpatterns` list routes URLs to views. For more information please see:
+    https://docs.djangoproject.com/en/6.0/topics/http/urls/
+Examples:
+Function views
+    1. Add an import:  from my_app import views
+    2. Add a URL to urlpatterns:  path('', views.home, name='home')
+Class-based views
+    1. Add an import:  from other_app.views import Home
+    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
+Including another URLconf
+    1. Import the include() function: from django.urls import include, path
+    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+"""
+from django.contrib import admin
+from django.urls import path, include
+from django.conf import settings  # 🔥 AJOUTER
+from django.conf.urls.static import static  # 🔥 AJOUTER
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('', include('app_authentication.urls')),
+    path('management', include('app_management.urls')),
+]
+
+# 🔥 CRITIQUE : Servir MEDIA en DEV
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATICFILES_DIRS[0])
+</file>
+
+<file path="Majal_Incidents/wsgi.py">
+"""
+WSGI config for Majal_Incidents project.
+
+It exposes the WSGI callable as a module-level variable named ``application``.
+
+For more information on this file, see
+https://docs.djangoproject.com/en/6.0/howto/deployment/wsgi/
+"""
+
+import os
+
+from django.core.wsgi import get_wsgi_application
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'Majal_Incidents.settings')
+
+application = get_wsgi_application()
+</file>
+
+<file path="static/css/style.css">
+/* ===== RESET & LAYOUT ===== */
+html, body {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+
+    background: linear-gradient(135deg, #f5f7fa, #e4ecff);
+    color: #1a1a2e;
+    font-family: 'Segoe UI', sans-serif;
+}
+
+/* CONTENU PREND TOUT L’ESPACE */
+.main-content {
+    flex: 1;
+}
+
+/* RTL */
+html[dir="rtl"] body {
+    text-align: right;
+}
+
+/* ===== LIENS ===== */
+a, .nav-link {
+    /*color: #4facfe !important;*/
+    color: #ffffff !important;
+    transition: 0.3s;
+    font-weight: 500;
+}
+
+a:hover, .nav-link:hover {
+    color: #00c6ff !important;
+}
+
+/* ===== NAVBAR ===== */
+.navbar {
+    background: linear-gradient(90deg, #0f172a, #1e293b) !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.navbar .nav-link {
+    color: #ffffff !important;
+}
+
+ .navbar .nav-link {
+    color: #ffffff !important;
+    position: relative;
+    padding: 8px 12px;
+    transition: color 0.3s ease;
+}
+
+/* Hover */
+.navbar .nav-link:hover {
+    color: #ffffff !important;
+    background: transparent;
+}
+
+/* Ligne blanche animée */
+.navbar .nav-link::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 0;
+    height: 2px;
+    background: #ffffff;
+    transition: all 0.3s ease;
+    transform: translateX(-50%);
+}
+
+.navbar .nav-link:hover::after,
+.navbar .nav-link.active::after {
+    width: 80%;
+}
+/* ===== BOUTONS ===== */
+.btn-orange {
+    background: linear-gradient(45deg, #667eea, #764ba2);
+    color: white;
+    border-radius: 12px;
+    border: none;
+    padding: 10px 20px;
+    font-weight: bold;
+    transition: 0.3s;
+}
+
+.btn-orange:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 15px rgba(0, 0, 0, 0.2);
+}
+
+/* ===== FORMULAIRES ===== */
+.form-control, .form-select {
+    background-color: #ffffff;
+    color: #1a1a2e;
+    border: 1px solid #dbeafe;
+    border-radius: 10px;
+    padding: 10px;
+}
+
+.form-control:focus {
+    border-color: #4facfe;
+    box-shadow: 0 0 8px rgba(79, 172, 254, 0.3);
+}
+
+/* ===== CARDS MODERNES ===== */
+.card {
+    background: linear-gradient(145deg, #ffffff, #f1f5ff);
+    border-radius: 18px;
+    border: none;
+    color: #0f172a;
+
+    box-shadow: 8px 8px 20px rgba(0, 0, 0, 0.08),
+    -8px -8px 20px rgba(255, 255, 255, 0.9);
+
+    backdrop-filter: blur(10px);
+    transition: all 0.3s ease;
+}
+
+.card:hover {
+    transform: translateY(-8px) scale(1.01);
+    box-shadow: 12px 12px 25px rgba(0, 0, 0, 0.12),
+    -6px -6px 15px rgba(255, 255, 255, 0.8);
+}
+
+/* ===== NAV ITEMS ===== */
+.navbar-nav .nav-item {
+    margin-left: 15px;
+}
+
+/* ===== BADGE ===== */
+.badge {
+    font-size: 0.7rem;
+}
+
+/* ===== ANIMATION ===== */
+.container {
+    animation: fadeIn 0.4s ease-in-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ===== CHAT ===== */
+.chat-box {
+    background: #ece5dd;
+    border-radius: 12px;
+    overflow-y: auto;
+}
+
+/* BULLES */
+.msg {
+    max-width: 70%;
+    padding: 10px;
+    border-radius: 15px;
+    font-size: 14px;
+}
+
+/* ENVOYÉ */
+.msg-sent {
+    background: #dcf8c6;
+    border-bottom-right-radius: 5px;
+}
+
+/* REÇU */
+.msg-received {
+    background: #ffffff;
+    border-bottom-left-radius: 5px;
+}
+
+/* HEURE */
+.msg-time {
+    font-size: 11px;
+    color: gray;
+    margin-top: 5px;
+    text-align: right;
+}
+
+/* ===== TEXTE LIVRE ===== */
+.livre-titre {
+    font-size: 22px;
+    font-weight: bold;
+    color: #0f172a;
+    margin-bottom: 10px;
+}
+
+.livre-auteur {
+    font-size: 16px;
+    color: #4facfe;
+    margin-bottom: 8px;
+}
+
+.livre-description {
+    font-size: 14px;
+    color: #555;
+    line-height: 1.6;
+}
+
+/* ===== FOOTER ===== */
+.footer {
+    background: #0f172a;
+    color: white;
+    border-top: 2px solid #00f5d4;
+    text-align: center;
+}
+
+.footer-link {
+    color: #ffffff;
+    text-decoration: none;
+    margin: 0 5px;
+    transition: 0.3s;
+}
+
+.footer-link:hover {
+    color: #ffffff;
+}
+
+.icon-menu-principal {
+    color: #ff8c00;
+    font-size: 18px;
+}
+</file>
+
+<file path="templates/app_authentication/connexion.html">
+{% extends 'commun/base.html' %}
+{% load i18n %}
+{% block title %}Connexion{% endblock %}
+
+{% block content %}
+    <div class="container-fluid min-vh-100 d-flex justify-content-center align-items-center">
+        <div class="row align-items-center">
+
+            <!-- Colonne Logo -->
+            <div class="d-flex justify-content-center align-items-center  ">
+                <img src="/media/images/LOGO-REDAL.png" alt="Logo" width="220px" height="180px">
+            </div>
+
+            <!-- Colonne Formulaire -->
+            <div class="card">
+                <h2 class="text-center text-orange mb-4">Connexion</h2>
+
+                <!-- Formulaire avec min-height pour stabiliser la taille -->
+                <form method="post">
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label>Nom d'utilisateur</label>
+                        <input type="text" name="username" class="form-control">
+                    </div>
+
+                    <div class="mb-3">
+                        <label>Mot de passe</label>
+                        <input type="password" name="password" class="form-control">
+                    </div>
+
+                    {% if error %}
+                        <div class="alert alert-danger">
+                            {{ error }}
+                        </div>
+                    {% endif %}
+
+                    <button class="btn btn-orange w-100">
+                        Se connecter
+                    </button>
+                </form>
+
+                <p class="mt-3 text-center text-orange">
+                    Pas encore inscrit ? <a href="{% url 'inscription' %}" class="text-warning">Créer un compte</a>
+                </p>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+</file>
+
+<file path="templates/app_authentication/inscription.html">
+{% extends 'commun/base.html' %}
+{% load static %}
+{% block title %}Inscription{% endblock %}
+
+{% block content %}
+    <div class="container-fluid min-vh-100 d-flex justify-content-center align-items-center">
+        <div class="row align-items-center">
+            <!-- Colonne Logo -->
+            <div class="d-flex justify-content-center align-items-center ">
+                <img src="/media/images/LOGO-REDAL.png" alt="Logo" width="220px" height="160px">
+            </div>
+
+            <!-- Colonne Formulaire -->
+            <div>
+
+
+                <h2 class="text-center text-orange mb-2">Créer un compte</h2>
+
+                <form method="post" novalidate class=" card p-4 rounded border">
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {{ form.non_field_errors }}
+                        </div>
+                    {% endif %}
+
+                    {% for field in form %}
+                        <div class="mb-3 d-flex align-items-center">
+
+                            <!-- Label -->
+                            <label class="form-label mb-0 me-3 text-orange" style="width: 150px;">
+                                {{ field.label }}
+                            </label>
+
+                            <!-- Input -->
+                            <div style="flex: 1;">
+                                {{ field }}
+
+                                {% if field.errors %}
+                                    <div class="text-danger small">
+                                        {{ field.errors|striptags }}
+                                    </div>
+                                {% endif %}
+                            </div>
+
+                        </div>
+                    {% endfor %}
+
+                    <button type="submit" class="btn btn-orange mt-2">S'inscrire</button>
+                </form>
+
+
+                <p class="text-center text-orange mb-0">
+                    Déjà inscrit ?
+                    <a href="{% url 'connexion' %}" class="text-orange fw-bold text-decoration-none">
+                        Connexion
+                    </a>
+                </p>
+
+            </div>
+        </div>
+    </div>
+{% endblock %}
+</file>
+
+<file path="templates/app_authentication/profil_user.html">
+{% extends 'commun/base.html' %}
+
+{% block title %}Mon Profil{% endblock %}
+
+{% block content %}
+
+    <div class="container mt-4">
+
+        <!-- HEADER -->
+        <div class="card shadow-sm p-4 mb-4 border-0">
+            <div class="d-flex align-items-center">
+
+                <!-- AVATAR -->
+                <div class="me-4">
+                    <div class="bg-dark text-white d-flex justify-content-center align-items-center rounded-circle"
+                         style="width:80px;height:80px;font-size:30px;">
+                        {{ user.username|first|upper }}
+                    </div>
+                </div>
+
+                <!-- INFOS -->
+                <div>
+                    <h4 class="mb-1">{{ user.username }}</h4>
+                    <small class="text-muted">{{ user.email }}</small>
+                    <br>
+                    <span class="badge bg-primary mt-2">
+                    <i class="bi bi-person-fill"></i>💼 Utilisateur
+                </span>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- MESSAGES -->
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-success shadow-sm">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <div class="row g-4">
+
+            <!-- INFOS DETAIL -->
+            <div class="col-md-5">
+                <div class="card shadow-sm h-100 border-0 p-4">
+
+                    <h5 class="mb-3">Informations personnelles</h5>
+
+                    <div class="mb-2">
+                        <strong>Nom :</strong>
+                        <span class="text-muted">{{ user.first_name|default:"-" }}</span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Prénom :</strong>
+                        <span class="text-muted">{{ user.last_name|default:"-" }}</span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Email :</strong>
+                        <span class="text-muted">{{ user.email }}</span>
+                    </div>
+
+                    <div class="mb-2">
+                        <strong>Compte :</strong>
+                        <span class="badge bg-success">Actif</span>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- PASSWORD -->
+            <div class="col-md-7">
+                <div class="card shadow-sm border-0 p-4">
+
+                    <h5 class="mb-3"><i class="bi bi-shield-lock-fill"></i> Sécurité</h5>
+
+                    {% load widget_tweaks %}
+
+                    <form method="post">
+                        {% csrf_token %}
+
+                        <div class="row g-3">
+
+                            <!-- Ancien mdp -->
+                            <div class="col-md-6">
+                                <label class="form-label">Ancien mot de passe</label>
+                                {{ form.old_password|add_class:"form-control w-100" }}
+                            </div>
+
+                            <div class="row"> <!-- Nouveau mdp -->
+                                <div class="col-md-6">
+                                    <label class="form-label">Nouveau mot de passe</label>
+                                    {{ form.new_password1|add_class:"form-control w-100" }}
+                                </div>
+
+                                <!-- Confirmation -->
+                                <div class="col-md-6">
+                                    <label class="form-label">Confirmer</label>
+                                    {{ form.new_password2|add_class:"form-control w-100" }}
+                                </div>
+                            </div>
+                            <!-- Bouton -->
+                            <div class="col-12">
+                                <button class="btn btn-orange w-100 mt-2">
+                                    <i class="bi bi-arrow-clockwise"></i> Mettre à jour
+                                </button>
+                            </div>
+
+                        </div>
+
+                    </form>
+
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+{% endblock %}
+</file>
+
+<file path="templates/app_authentication/setup_2fa.html">
+{% extends 'commun/base.html' %}
+{% load static %}
+
+{% block title %}Authentification à deux facteurs{% endblock %}
+
+{% block content %}
+
+    <div class="container d-flex justify-content-center align-items-center min-vh-100">
+
+        <div class="card shadow-lg border-0 rounded-4" style="max-width:550px; width:100%;">
+
+            <div class="card-body p-5">
+
+                <div class="text-center mb-4">
+
+                    <img src="/media/images/LOGO-REDAL.png"
+                         alt="Logo"
+                         width="120"
+                         class="mb-3">
+
+                    <h2 class="fw-bold text-primary">
+                        Authentification à deux facteurs
+                    </h2>
+
+                    <p class="text-muted">
+                        Scannez ce QR Code avec
+                        <strong>Google Authenticator</strong>
+                        ou
+                        <strong>Microsoft Authenticator</strong>.
+                    </p>
+
+                </div>
+
+                <div class="text-center mb-4">
+
+                    <img
+                            src="data:image/png;base64,{{ qr_code }}"
+                            class="img-fluid border rounded p-3 bg-white shadow-sm"
+                            style="max-width:260px;"
+                            alt="QR Code">
+
+                </div>
+
+                <div class="alert alert-info">
+
+                    <strong>Instructions :</strong>
+
+                    <ol class="mb-0 mt-2">
+                        <li>Ouvrez Google Authenticator.</li>
+                        <li>Appuyez sur le bouton <strong>+</strong>.</li>
+                        <li>Choisissez <strong>Scanner un QR Code</strong>.</li>
+                        <li>Scannez le QR Code affiché.</li>
+                        <li>Saisissez le code à 6 chiffres ci-dessous.</li>
+                    </ol>
+
+                </div>
+
+                <form method="post" action="{% url 'verify_otp' %}">
+
+                    {% csrf_token %}
+
+                    <div class="mb-4">
+
+                        <label class="form-label fw-semibold">
+                            Code de vérification
+                        </label>
+
+                        <input
+                                type="text"
+                                name="otp"
+                                maxlength="6"
+                                class="form-control form-control-lg text-center"
+                                placeholder="000000"
+                                required>
+
+                    </div>
+
+                    {% if error %}
+                        <div class="alert alert-danger">
+                            {{ error }}
+                        </div>
+                    {% endif %}
+
+                    <button class="btn btn-primary btn-lg w-100">
+
+                        Vérifier et continuer
+
+                    </button>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    </div>
+
+{% endblock %}
+</file>
+
+<file path="templates/app_authentication/verify_otp.html">
+{% extends 'commun/base.html' %}
+{% load static %}
+
+{% block title %}Vérification du code{% endblock %}
+
+{% block content %}
+
+    <div class="container d-flex justify-content-center align-items-center min-vh-100">
+
+        <div class="card shadow-lg border-0 rounded-4" style="max-width:500px; width:100%;">
+
+            <div class="card-body p-5">
+
+                <div class="text-center mb-4">
+
+                    <img src="/media/images/LOGO-REDAL.png"
+                         alt="Logo"
+                         width="120"
+                         class="mb-3">
+
+                    <h2 class="fw-bold text-primary">
+                        Vérification de l'identité
+                    </h2>
+
+                    <p class="text-muted">
+                        Entrez le code à <strong>6 chiffres</strong> généré par
+                        <strong>Google Authenticator</strong>.
+                    </p>
+
+                </div>
+
+                <form method="POST">
+
+                    {% csrf_token %}
+
+                    <div class="mb-4">
+
+                        <label class="form-label fw-semibold">
+                            Code de vérification
+                        </label>
+
+                        <input
+                                type="text"
+                                name="otp"
+                                maxlength="6"
+                                class="form-control form-control-lg text-center"
+                                placeholder="000000"
+                                autocomplete="one-time-code"
+                                required>
+
+                    </div>
+
+                    {% if error %}
+                        <div class="alert alert-danger">
+                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                            {{ error }}
+                        </div>
+                    {% endif %}
+
+                    <button type="submit" class="btn btn-primary btn-lg w-100">
+                        Vérifier
+                    </button>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    </div>
+
+{% endblock %}
+</file>
+
+<file path="templates/app_management/dashboard.html">
+{% extends 'commun/base.html' %}
+{% load i18n %}
+{% block title %}Connexion{% endblock %}
+
+{% block content %}
+    <div class="container-fluid min-vh-100 d-flex justify-content-center align-items-center">
+        <div class="row align-items-center">
+
+            <!-- Colonne Logo -->
+
+
+            <!-- Colonne Formulaire -->
+            <div class="card">
+                <h2 class="text-center text-orange mb-4">Dashboard</h2>
+
+            </div>
+        </div>
+    </div>
+{% endblock %}
+</file>
+
+<file path="templates/commun/base.html">
+{% load static %}
+{% load i18n %}
+
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" dir="{% if LANGUAGE_CODE == 'ar' %}rtl{% else %}ltr{% endif %}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Gestion des incidents de la REDAL{% endblock %}</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=2">
+
+    {% block extra_head %}{% endblock %}
+</head>
+
+<!--  FLEX LAYOUT -->
+<body class="d-flex flex-column min-vh-100">
+
+<!-- ================= NAVBAR ================= -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <div class="container-fluid px-5">
+
+        <!-- LOGO -->
+        <a class="navbar-brand d-flex align-items-center" href="{% url 'connexion' %}">
+            <img src="/media/images/LOGO-REDAL.png" width="70" height="40" class="me-4">
+            <span class="fs-3 fw-bold icon-menu-principal">GIR</span>
+        </a>
+
+        <!-- TOGGLER -->
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <!-- MENU -->
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav ms-auto align-items-center">
+
+                {% if user.is_authenticated %}
+
+                    <li class="nav-item me-3">
+                        <a class="nav-link" href="{% url 'statistiques' %}">
+{#                            <i class="bi bi-bar-chart-fill icon-menu-principal"></i>#}
+                            Statistiques</a>
+                    </li>
+{#                    {% if user.is_superuser %}#}
+                        <li class="nav-item me-3">
+                            <a class="nav-link" href="#">
+{#                                <i class="bi bi-book-fill icon-menu-principal"></i> #}
+                                Déclaration </a>
+                        </li>
+
+                        <li class="nav-item me-3">
+                            <a class="nav-link" href="#">
+{#                                <i class="bi bi-book-fill icon-menu-principal"></i> #}
+                                Cartographie</a>
+                        </li>
+{#                    {% endif %}#}
+
+                    <li class="nav-item me-3">
+                        <a class="nav-link" href="#">
+{#                            <i class="bi bi-briefcase-fill icon-menu-principal"></i> #}
+                            Affectation
+                        </a>
+                    </li>
+
+                    <li class="nav-item me-3">
+                        <a class="nav-link" href="#">
+{#                            <i class="bi bi-briefcase-fill icon-menu-principal"></i> #}
+                            Suivi
+                        </a>
+                    </li>
+                     <li class="nav-item me-3">
+                        <a class="nav-link" href="#">
+{#                            <i class="bi bi-briefcase-fill icon-menu-principal"></i> #}
+                            Reporting
+                        </a>
+                    </li>
+                     <li class="nav-item me-3">
+                        <a class="nav-link" href="#">
+{#                            <i class="bi bi-briefcase-fill icon-menu-principal"></i> #}
+                            Utilisateurs
+                        </a>
+                    </li>
+
+
+                    <!-- NOTIF -->
+                    <li class="nav-item me-3 position-relative">
+                        <a href="#" class="nav-link position-relative">
+{#                            <i class="bi bi-bell-fill fs-5 icon-menu-principal"></i>#}
+
+                            {% if messages_non_lus_count > 0 %}
+                                <span id="notif-count"
+                                      class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                    {{ messages_non_lus_count }}
+                                </span>
+                            {% endif %}
+                        </a>
+                    </li>
+
+                    <!-- 👤 USER -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle d-flex align-items-center"
+                           href="#"
+                           role="button"
+                           data-bs-toggle="dropdown">
+
+{#                            <i class="bi bi-person-circle fs-5 me-2 icon-menu-principal"></i>#}
+{#                            {{ user.first_name }} {{ user.last_name }}#}
+                        </a>
+
+                        <ul class="dropdown-menu dropdown-menu-end shadow">
+
+                            <li class="px-3 py-2">
+                                <strong>{{ user.first_name }} {{ user.last_name }}</strong><br>
+                                <small class="text-muted">
+                                    {% if user.is_superuser %}
+{#                                        <i class="bi bi-shield-lock-fill icon-menu-principal"></i> #}
+                                        Admin
+                                    {% else %}
+{#                                        <i class="bi bi-briefcase-fill text-primary"></i> #}
+                                        Utilisateur
+                                    {% endif %}
+                                </small>
+                            </li>
+
+                            <li>
+                                <hr class="dropdown-divider">
+                            </li>
+
+                            <li>
+                                <a class="dropdown-item" href="{% url 'connexion' %}">
+{#                                    <i class="bi bi-arrow-repeat icon-menu-principal"></i> #}
+                                    Changer de compte
+                                </a>
+                            </li>
+
+                            <li>
+                                <a class="dropdown-item" href="{% url 'profil_user' %}">
+{#                                    <i class="bi bi-person-circle icon-menu-principal"></i> #}
+                                    Mon profil
+                                </a>
+                            </li>
+
+                            <li>
+                                <hr class="dropdown-divider">
+                            </li>
+
+                            <li>
+                                <a class="dropdown-item text-danger" href="{% url 'deconnexion' %}">
+{#                                    <i class="bi bi-box-arrow-right text-danger"></i> #}
+                                    Déconnexion
+                                </a>
+                            </li>
+
+                        </ul>
+                    </li>
+
+
+
+                {% endif %}
+
+            </ul>
+        </div>
+       <a class="navbar-brand d-flex align-items-center" href="{% url 'connexion' %}">
+            <img src="/media/images/opere-pare-veolia.png" width="170" height="40" class="me-4">
+
+        </a>
+    </div>
+</nav>
+
+<!-- ================= CONTENT ================= -->
+<div class="container mt-4 flex-grow-1">
+    {% block content %}{% endblock %}
+</div>
+
+<!-- ================= FOOTER ================= -->
+<footer class="footer mt-auto py-3 bg-dark text-white">
+    <div class="container text-center">
+
+        <div class="mb-2 fw-bold">
+{#            <i class="bi bi-book-fill icon-menu-principal"></i> #}
+            Gestion des incidents de la REDAL
+        </div>
+
+        <div class="mb-2">
+            <a href="{% url 'connexion' %}" class=" text-decoration-none text-white">Accueil</a> |
+                <a href="#" class="text-decoration-none text-white">À propos</a>
+        </div>
+
+        <hr class="border-secondary">
+
+        <div class="small text-secondary">
+            © 2026 - Tous droits réservés
+        </div>
+
+    </div>
+</footer>
+
+<!-- JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+{% block extra_js %}{% endblock %}
+
+</body>
+</html>
+</file>
+
+<file path=".gitignore">
+.venv
+</file>
+
+<file path="manage.py">
+#!/usr/bin/env python
+"""Django's command-line utility for administrative tasks."""
+import os
+import sys
+
+
+def main():
+    """Run administrative tasks."""
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'Majal_Incidents.settings')
+    try:
+        from django.core.management import execute_from_command_line
+    except ImportError as exc:
+        raise ImportError(
+            "Couldn't import Django. Are you sure it's installed and "
+            "available on your PYTHONPATH environment variable? Did you "
+            "forget to activate a virtual environment?"
+        ) from exc
+    execute_from_command_line(sys.argv)
+
+
+if __name__ == '__main__':
+    main()
+</file>
+
+<file path="requirements.txt">
+asgiref==3.11.1
+colorama==0.4.6
+Django==6.0.7
+mysqlclient==2.2.8
+PyOTP==2.10.0
+qrcode==8.2
+sqlparse==0.5.5
+tzdata==2026.2
+</file>
+
+</files>

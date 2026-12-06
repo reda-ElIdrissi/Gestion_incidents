@@ -1,68 +1,50 @@
-from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
-from django.contrib.auth.models import User
 from django import forms
+from django_recaptcha.fields import ReCaptchaField
+from django_recaptcha.widgets import ReCaptchaV2Checkbox
 
 
-# ============================
-# FORMULAIRE INSCRIPTION
-# ============================
-class InscriptionForm(UserCreationForm):
-    first_name = forms.CharField(
-        max_length=30,
-        required=True,
-        label="Prénom",
-        widget=forms.TextInput(attrs={'placeholder': 'Votre prénom'})
-    )
-    last_name = forms.CharField(
-        max_length=30,
-        required=True,
-        label="Nom",
-        widget=forms.TextInput(attrs={'placeholder': 'Votre nom'})
-    )
-    email = forms.EmailField(
-        required=True,
-        label="Email",
-        widget=forms.EmailInput(attrs={'placeholder': 'Votre email'})
-    )
-
-    class Meta:
-        model = User
-        fields = ['username', 'first_name', 'last_name', 'email', 'password1', 'password2']
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        # Ajouter classes Bootstrap + uniformiser inputs
-        for field in self.fields.values():
-            field.widget.attrs.update({
-                'class': 'form-control',
-            })
-
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.first_name = self.cleaned_data.get('first_name')
-        user.last_name = self.cleaned_data.get('last_name')
-        user.email = self.cleaned_data.get('email')
-
-        if commit:
-            user.save()
-        return user
-
-
-# ============================
-# FORMULAIRE CONNEXION
-# ============================
-class ConnexionForm(AuthenticationForm):
+class LoginCaptchaForm(forms.Form):
     username = forms.CharField(
-        label="Nom d'utilisateur",
+        label="Identifiant",
+        max_length=150,
         widget=forms.TextInput(attrs={
-            'class': 'form-control bg-light text-orange border-secondary',
-            'placeholder': "Nom d'utilisateur"
+            'class':       'form-control',
+            'placeholder': 'Votre identifiant',
+            'autofocus':   True,
         })
     )
     password = forms.CharField(
+        label="Mot de passe",
         widget=forms.PasswordInput(attrs={
-            'class': 'form-control bg-light text-orange border-secondary',
-            'placeholder': "Mot de passe"
+            'class':       'form-control',
+            'placeholder': 'Votre mot de passe',
         })
     )
+    captcha = ReCaptchaField(
+        widget=ReCaptchaV2Checkbox()
+    )
+
+
+class CodeOTPForm(forms.Form):
+    code = forms.CharField(
+        label="Code A2F",
+        max_length=6,
+        min_length=6,
+        widget=forms.TextInput(attrs={
+            'class':          'form-control text-center',
+            'placeholder':    '000000',
+            'maxlength':      '6',
+            'inputmode':      'numeric',
+            'pattern':        '[0-9]*',
+            'autocomplete':   'one-time-code',
+            'style':          'font-size:1.8rem;letter-spacing:.4em;font-weight:700;',
+        })
+    )
+
+    def clean_code(self):
+        code = self.cleaned_data.get('code', '').strip().replace(' ', '')
+        if not code.isdigit():
+            raise forms.ValidationError("Le code doit contenir uniquement des chiffres.")
+        if len(code) != 6:
+            raise forms.ValidationError("Le code doit contenir exactement 6 chiffres.")
+        return code
