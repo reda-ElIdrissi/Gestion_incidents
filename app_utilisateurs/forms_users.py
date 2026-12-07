@@ -16,7 +16,7 @@ class UserCreerForm(UserCreationForm):
     )
     email = forms.EmailField(
         required=False, label="Email",
-        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'email@redal.ma'}),
+        widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'prenom.nom@example.com'}),
     )
 
     class Meta:

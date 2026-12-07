@@ -25,8 +25,9 @@ class Profil(models.Model):
         ('citoyen', 'Citoyen'),
     ]
     SPECIALITE_CHOICES = [
-        ('eau', 'Réseau eau potable'),
-        ('elec', 'Réseau électrique'),
+        ('postes', 'Postes de travail'),
+        ('impression', 'Imprimantes'),
+        ('reseau', 'Équipements réseau'),
         ('poly', 'Polyvalent'),
     ]
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profil')
@@ -48,21 +49,16 @@ class Profil(models.Model):
 
 class Incident(models.Model):
     CATEGORIE_CHOICES = [
-        ('eau', 'Eau potable (AEP)'),
-        ('elec', 'Électricité'),
-        ('voirie', 'Voirie / Infrastructure'),
+        ('fixe', 'Ordinateur fixe'),
+        ('portable', 'Ordinateur portable'),
+        ('imprimante', 'Imprimante'),
+        ('reseau', 'Équipement réseau'),
     ]
     TYPE_CHOICES = [
-        ('fuite_mineure', 'Fuite mineure'),
-        ('fuite_majeure', 'Fuite majeure'),
-        ('rupture', 'Rupture canalisation'),
-        ('coupure_aep', 'Coupure AEP'),
-        ('baisse_pression', 'Baisse de pression'),
-        ('panne_bt', 'Panne électrique BT'),
-        ('panne_ht', 'Panne électrique HT'),
-        ('court_circuit', 'Court-circuit'),
-        ('coupure_quartier', 'Coupure de quartier'),
-        ('compteur', 'Problème compteur'),
+        ('materiel', 'Panne matérielle'),
+        ('logiciel', 'Dysfonctionnement logiciel'),
+        ('connexion', 'Perte de connexion'),
+        ('impression', 'Problème d’impression'),
         ('maintenance', 'Maintenance préventive'),
         ('inspection', 'Inspection planifiée'),
         ('autre', 'Autre'),

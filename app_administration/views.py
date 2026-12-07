@@ -24,7 +24,7 @@ def admin_required(view_func):
             except Exception:
                 is_admin = False
         if not is_admin:
-            messages.error(request, "Accès réservé aux administrateurs REDAL.")
+            messages.error(request, "Accès réservé aux administrateurs de Majal technologies.")
             return redirect("dashboard")
         return view_func(request, *args, **kwargs)
 

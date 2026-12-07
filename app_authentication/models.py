@@ -27,7 +27,7 @@ class ProfilA2F(models.Model):
         """URI pour le QR code (compatible Google Authenticator, Authy…)."""
         totp = self.get_totp()
         return totp.provisioning_uri(
-            name=self.user.email or self.user.username, issuer_name="REDAL Rabat"
+            name=self.user.email or self.user.username, issuer_name="Majal technologies"
         )
 
     def verifier_code(self, code):

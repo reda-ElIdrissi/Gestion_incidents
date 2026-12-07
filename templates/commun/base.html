@@ -7,7 +7,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Gestion des incidents de la REDAL{% endblock %}</title>
+    <title>{% block title %}Gestion des incidents informatiques — Majal technologies{% endblock %}</title>
 
     <!-- Bootstrap -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -24,14 +24,15 @@
 <!--  FLEX LAYOUT -->
 <body class="d-flex flex-column min-vh-100">
 
+{% url 'connexion' as connexion_url %}
+{% url 'login' as login_url %}
 <!-- ================= NAVBAR ================= -->
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
     <div class="container-fluid px-5">
 
         <!-- LOGO -->
-        <a class="navbar-brand d-flex align-items-center" href="{% url 'connexion' %}">
-            <img src="/media/images/LOGO-REDAL.png" width="70" height="40" class="me-4">
-            <span class="fs-3 fw-bold icon-menu-principal">GIR</span>
+        <a class="navbar-brand d-flex align-items-center" href="{{ connexion_url|default:login_url }}">
+            <span class="fw-bold">Majal technologies</span>
         </a>
 
         <!-- TOGGLER -->
@@ -44,12 +45,19 @@
             <ul class="navbar-nav ms-auto align-items-center">
 
                 {% if user.is_authenticated %}
+                    {% url 'profil_user' as profile_url %}
+                    {% url 'a2f_status' as security_url %}
+                    {% url 'deconnexion' as deconnexion_url %}
+                    {% url 'logout' as logout_url %}
 
+                    {% url 'statistiques' as stats_url %}
+                    {% if stats_url %}
                     <li class="nav-item me-3">
-                        <a class="nav-link" href="{% url 'statistiques' %}">
+                        <a class="nav-link" href="{{ stats_url }}">
 {#                            <i class="bi bi-bar-chart-fill icon-menu-principal"></i>#}
                             Statistiques</a>
                     </li>
+                    {% endif %}
 {#                    {% if user.is_superuser %}#}
                         <li class="nav-item me-3">
                             <a class="nav-link" href="#">
@@ -136,16 +144,16 @@
                             </li>
 
                             <li>
-                                <a class="dropdown-item" href="{% url 'connexion' %}">
+                                <a class="dropdown-item" href="{{ connexion_url|default:login_url }}">
 {#                                    <i class="bi bi-arrow-repeat icon-menu-principal"></i> #}
                                     Changer de compte
                                 </a>
                             </li>
 
                             <li>
-                                <a class="dropdown-item" href="{% url 'profil_user' %}">
+                                <a class="dropdown-item" href="{{ profile_url|default:security_url }}">
 {#                                    <i class="bi bi-person-circle icon-menu-principal"></i> #}
-                                    Mon profil
+                                    {% if profile_url %}Mon profil{% else %}Sécurité du compte{% endif %}
                                 </a>
                             </li>
 
@@ -154,7 +162,7 @@
                             </li>
 
                             <li>
-                                <a class="dropdown-item text-danger" href="{% url 'deconnexion' %}">
+                                <a class="dropdown-item text-danger" href="{{ deconnexion_url|default:logout_url }}">
 {#                                    <i class="bi bi-box-arrow-right text-danger"></i> #}
                                     Déconnexion
                                 </a>
@@ -169,10 +177,6 @@
 
             </ul>
         </div>
-       <a class="navbar-brand d-flex align-items-center" href="{% url 'connexion' %}">
-            <img src="/media/images/opere-pare-veolia.png" width="170" height="40" class="me-4">
-
-        </a>
     </div>
 </nav>
 
@@ -187,11 +191,11 @@
 
         <div class="mb-2 fw-bold">
 {#            <i class="bi bi-book-fill icon-menu-principal"></i> #}
-            Gestion des incidents de la REDAL
+            Gestion des incidents informatiques — Majal technologies
         </div>
 
         <div class="mb-2">
-            <a href="{% url 'connexion' %}" class=" text-decoration-none text-white">Accueil</a> |
+            <a href="{{ connexion_url|default:login_url }}" class=" text-decoration-none text-white">Accueil</a> |
                 <a href="#" class="text-decoration-none text-white">À propos</a>
         </div>
 

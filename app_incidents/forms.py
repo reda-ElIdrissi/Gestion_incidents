@@ -18,7 +18,7 @@ class IncidentForm(forms.ModelForm):
         model = Incident
         fields = ['titre', 'categorie', 'type_incident', 'priorite', 'description', 'adresse', 'latitude', 'longitude', 'zone']
         widgets = {
-            'titre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex: Fuite rue Hassan II, Agdal'}),
+            'titre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ex. : ordinateur portable qui ne démarre plus'}),
             'categorie': forms.Select(attrs={'class': 'form-select', 'id': 'id_categorie'}),
             'type_incident': forms.Select(attrs={'class': 'form-select', 'id': 'id_type_incident'}),
             'priorite': forms.Select(attrs={'class': 'form-select'}),
