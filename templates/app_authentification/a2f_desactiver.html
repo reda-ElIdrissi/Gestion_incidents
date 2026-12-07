@@ -1,0 +1,49 @@
+{% extends 'commun/base.html' %}
+{% block title %}Désactiver A2F — Majal technologies{% endblock %}
+{% block page_title %}Désactiver l'A2F{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header" style="background:#B91C1C;">
+        <i class="bi bi-shield-x me-2"></i>Désactiver l'authentification à 2 facteurs
+      </div>
+      <div class="card-body">
+        <div class="d-flex align-items-center gap-3 p-3 rounded mb-4"
+             style="background:#FEF2F2;border:1px solid #FECACA;">
+          <i class="bi bi-exclamation-triangle-fill" style="font-size:1.5rem;color:#E24B4A;"></i>
+          <div style="font-size:.85rem;color:#374151;">
+            Désactiver l'A2F réduira la sécurité de votre compte. Confirmez avec un code OTP valide.
+          </div>
+        </div>
+        {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-danger py-2 mb-3" style="border-radius:8px;font-size:.85rem;">{{ message }}</div>
+        {% endfor %}
+        {% endif %}
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-4">
+            <label class="form-label" style="font-weight:600;">Code A2F de confirmation</label>
+            {{ form.code }}
+            {% if form.code.errors %}
+            <div class="text-danger mt-1" style="font-size:.8rem;">{{ form.code.errors|first }}</div>
+            {% endif %}
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn flex-grow-1"
+                    style="background:#B91C1C;color:#fff;border-radius:8px;">
+              <i class="bi bi-shield-x me-2"></i>Désactiver l'A2F
+            </button>
+            <a href="{% url 'a2f_status' %}" class="btn"
+               style="background:#F1F5F9;color:#475569;border-radius:8px;">
+              Annuler
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

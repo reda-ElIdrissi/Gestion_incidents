@@ -1,0 +1,68 @@
+{% extends 'commun/base.html' %}
+{% block title %}Sécurité A2F — Majal technologies{% endblock %}
+{% block page_title %}Authentification à 2 facteurs{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags|default:'success' }} mb-3" style="border-radius:10px;">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
+
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-shield-lock me-2"></i>Statut de l'authentification à 2 facteurs
+      </div>
+      <div class="card-body">
+
+        {% if profil_a2f and profil_a2f.a2f_active %}
+        <!-- A2F ACTIVE -->
+        <div class="d-flex align-items-center gap-3 p-3 rounded mb-4"
+             style="background:#F0FDF4;border:2px solid #BBF7D0;">
+          <div style="font-size:2rem;color:#639922;"><i class="bi bi-shield-check-fill"></i></div>
+          <div>
+            <div style="font-weight:700;color:#166534;font-size:1rem;">A2F Activée</div>
+            <div style="font-size:.82rem;color:#4ADE80;">Votre compte est protégé par une authentification à 2 facteurs</div>
+          </div>
+        </div>
+        <p style="font-size:.88rem;color:#4A5568;margin-bottom:20px;">
+          À chaque connexion, il vous sera demandé un code à 6 chiffres généré par votre application d'authentification.
+        </p>
+        <div class="d-flex gap-2">
+          <a href="{% url 'a2f_setup' %}" class="btn btn-sm"
+             style="background:#E8EDF5;color:#1B3A6B;border-radius:8px;">
+            <i class="bi bi-arrow-repeat me-1"></i>Reconfigurer
+          </a>
+          <a href="{% url 'a2f_desactiver' %}" class="btn btn-sm"
+             style="background:#FEF2F2;color:#B91C1C;border-radius:8px;">
+            <i class="bi bi-shield-x me-1"></i>Désactiver l'A2F
+          </a>
+        </div>
+
+        {% else %}
+        <!-- A2F INACTIVE -->
+        <div class="d-flex align-items-center gap-3 p-3 rounded mb-4"
+             style="background:#FEF2F2;border:2px solid #FECACA;">
+          <div style="font-size:2rem;color:#E24B4A;"><i class="bi bi-shield-x-fill"></i></div>
+          <div>
+            <div style="font-weight:700;color:#B91C1C;font-size:1rem;">A2F Non activée</div>
+            <div style="font-size:.82rem;color:#F87171;">Votre compte n'est protégé que par votre mot de passe</div>
+          </div>
+        </div>
+        <p style="font-size:.88rem;color:#4A5568;margin-bottom:20px;">
+          Activez l'authentification à 2 facteurs pour renforcer la sécurité de votre compte. Vous aurez besoin de l'application <strong>Google Authenticator</strong> ou <strong>Authy</strong> sur votre téléphone.
+        </p>
+        <a href="{% url 'a2f_setup' %}" class="btn btn-primary">
+          <i class="bi bi-shield-plus me-2"></i>Activer l'A2F maintenant
+        </a>
+        {% endif %}
+
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

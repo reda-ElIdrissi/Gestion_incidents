@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Majal technologies — Vérification A2F</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+body {
+  background: linear-gradient(135deg, #1B3A6B 0%, #0f2347 55%, #C8922A 100%);
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  padding: 20px;
+}
+.card-a2f {
+  background: #fff;
+  border-radius: 20px;
+  padding: 44px 40px;
+  max-width: 400px;
+  width: 100%;
+  box-shadow: 0 24px 64px rgba(0,0,0,.35);
+  text-align: center;
+}
+.a2f-icon {
+  width: 72px; height: 72px;
+  background: linear-gradient(135deg, #E8EDF5, #EFF6FF);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 2rem; color: #1B3A6B;
+  margin: 0 auto 20px;
+  border: 3px solid #1B3A6B;
+}
+.brand-logo { font-size: 1.4rem; font-weight: 800; color: #1B3A6B; margin-bottom: 4px; }
+.brand-logo span { color: #C8922A; }
+h5 { color: #1B3A6B; font-weight: 700; margin-bottom: 6px; }
+.sub { font-size: .85rem; color: #718096; margin-bottom: 28px; }
+
+.otp-input {
+  font-size: 2rem !important;
+  letter-spacing: .5em !important;
+  font-weight: 700 !important;
+  text-align: center;
+  border-radius: 12px !important;
+  border: 2px solid #CBD5E0 !important;
+  padding: 14px !important;
+  width: 100%;
+  transition: border-color .15s !important;
+}
+.otp-input:focus {
+  border-color: #1B3A6B !important;
+  box-shadow: 0 0 0 3px rgba(27,58,107,.1) !important;
+  outline: none;
+}
+
+.btn-verif {
+  background: linear-gradient(135deg, #1B3A6B, #0f2347);
+  color: #fff; border: none;
+  border-radius: 12px; padding: 13px;
+  font-size: .95rem; font-weight: 600;
+  width: 100%; margin-top: 16px;
+  transition: opacity .15s;
+}
+.btn-verif:hover { opacity: .9; }
+
+.timer-bar {
+  height: 4px;
+  background: #E2E8F0;
+  border-radius: 2px;
+  margin: 16px 0 8px;
+  overflow: hidden;
+}
+.timer-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #639922, #C8922A, #E24B4A);
+  border-radius: 2px;
+  transition: width 1s linear;
+}
+.timer-label { font-size: .78rem; color: #718096; }
+
+.alert { border-radius: 10px; font-size: .87rem; }
+.link-back { font-size: .82rem; color: #718096; text-decoration: none; margin-top: 16px; display: inline-block; }
+.link-back:hover { color: #1B3A6B; }
+</style>
+</head>
+<body>
+<div class="card-a2f">
+  <div class="brand-logo"><span>Majal</span> technologies</div>
+
+  <div class="a2f-icon mt-3">
+    <i class="bi bi-shield-lock"></i>
+  </div>
+
+  <h5>Authentification à 2 facteurs</h5>
+  <p class="sub">
+    Bienvenue <strong>{{ username }}</strong> — saisissez le code à 6 chiffres affiché par votre application d'authentification.
+  </p>
+
+  {% if messages %}
+  {% for message in messages %}
+  <div class="alert alert-danger d-flex gap-2 align-items-center mb-3">
+    <i class="bi bi-x-circle-fill"></i> {{ message }}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.code }}
+    {% if form.code.errors %}
+    <div class="text-danger mt-1" style="font-size:.8rem;">{{ form.code.errors|first }}</div>
+    {% endif %}
+
+    <!-- Timer visuel 30s -->
+    <div class="timer-bar mt-3">
+      <div class="timer-fill" id="timer-fill" style="width:100%;"></div>
+    </div>
+    <div class="timer-label">Code valide encore <span id="timer-count">30</span>s</div>
+
+    <button type="submit" class="btn-verif">
+      <i class="bi bi-check-circle me-2"></i>Valider le code
+    </button>
+  </form>
+
+  <a href="{% url 'login' %}" class="link-back">
+    <i class="bi bi-arrow-left me-1"></i>Retour à la connexion
+  </a>
+</div>
+
+<script>
+// Timer 30s synchronisé avec TOTP
+function updateTimer() {
+  var now  = Math.floor(Date.now() / 1000);
+  var secs = 30 - (now % 30);
+  var pct  = (secs / 30) * 100;
+  document.getElementById('timer-count').textContent = secs;
+  document.getElementById('timer-fill').style.width  = pct + '%';
+}
+updateTimer();
+setInterval(updateTimer, 1000);
+
+// Auto-focus et formatage
+var inp = document.querySelector('input[name="code"]');
+if (inp) {
+  inp.focus();
+  inp.addEventListener('input', function() {
+    this.value = this.value.replace(/\D/g, '').slice(0, 6);
+    if (this.value.length === 6) {
+      this.closest('form').submit();
+    }
+  });
+}
+</script>
+</body>
+</html>

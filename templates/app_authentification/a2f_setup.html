@@ -1,0 +1,95 @@
+{% extends 'commun/base.html' %}
+{% block title %}Configurer A2F — Majal technologies{% endblock %}
+{% block page_title %}Configurer l'authentification à 2 facteurs{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+
+    <div class="card mb-3">
+      <div class="card-header">
+        <i class="bi bi-shield-lock me-2"></i>Configuration de l'A2F — Étapes
+      </div>
+      <div class="card-body">
+
+        <!-- Étapes -->
+        <div class="d-flex gap-3 mb-4 flex-wrap">
+          <div class="d-flex align-items-center gap-2 p-3 rounded flex-grow-1" style="background:#EFF6FF;border:1px solid #BFDBFE;">
+            <div style="width:28px;height:28px;border-radius:50%;background:#1B3A6B;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0;">1</div>
+            <div style="font-size:.83rem;"><strong>Téléchargez</strong> Google Authenticator ou Authy sur votre téléphone</div>
+          </div>
+          <div class="d-flex align-items-center gap-2 p-3 rounded flex-grow-1" style="background:#FDF6E8;border:1px solid #FDE68A;">
+            <div style="width:28px;height:28px;border-radius:50%;background:#C8922A;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0;">2</div>
+            <div style="font-size:.83rem;"><strong>Scannez</strong> le QR code ci-dessous avec l'application</div>
+          </div>
+          <div class="d-flex align-items-center gap-2 p-3 rounded flex-grow-1" style="background:#F0FDF4;border:1px solid #BBF7D0;">
+            <div style="width:28px;height:28px;border-radius:50%;background:#639922;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0;">3</div>
+            <div style="font-size:.83rem;"><strong>Saisissez</strong> le code à 6 chiffres affiché pour valider</div>
+          </div>
+        </div>
+
+        <div class="row g-4 align-items-center">
+          <!-- QR Code -->
+          <div class="col-md-5 text-center">
+            <div style="background:#fff;border-radius:12px;padding:16px;border:2px solid #E2E8F0;display:inline-block;">
+              <img src="data:image/png;base64,{{ qr_b64 }}" alt="QR Code A2F"
+                   style="width:180px;height:180px;">
+            </div>
+            <div class="mt-2" style="font-size:.75rem;color:#718096;">
+              Scannez avec Google Authenticator ou Authy
+            </div>
+          </div>
+
+          <!-- Clé manuelle + formulaire -->
+          <div class="col-md-7">
+            <div class="mb-3">
+              <div style="font-size:.82rem;font-weight:600;color:#1B3A6B;margin-bottom:6px;">
+                <i class="bi bi-key me-1"></i>Clé manuelle (si QR code indisponible)
+              </div>
+              <div style="font-family:monospace;background:#F8FAFF;border:1px solid #E2E8F0;border-radius:8px;padding:8px 12px;font-size:.85rem;letter-spacing:.1em;color:#1B3A6B;word-break:break-all;">
+                {{ secret }}
+              </div>
+              <div style="font-size:.73rem;color:#718096;margin-top:4px;">
+                Saisir manuellement dans l'application → "Ajouter un compte" → "Clé de configuration"
+              </div>
+            </div>
+
+            {% if messages %}
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} py-2 mb-3" style="font-size:.85rem;border-radius:8px;">
+              {{ message }}
+            </div>
+            {% endfor %}
+            {% endif %}
+
+            <form method="post">
+              {% csrf_token %}
+              <div class="mb-3">
+                <label class="form-label" style="font-weight:600;color:#1B3A6B;">
+                  <i class="bi bi-phone me-1"></i>Code de vérification (6 chiffres)
+                </label>
+                {{ form.code }}
+                {% if form.code.errors %}
+                <div class="text-danger mt-1" style="font-size:.8rem;">{{ form.code.errors|first }}</div>
+                {% endif %}
+                <div style="font-size:.75rem;color:#718096;margin-top:4px;">
+                  Saisissez le code affiché par votre application d'authentification
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary w-100">
+                <i class="bi bi-shield-check me-2"></i>Activer l'A2F
+              </button>
+            </form>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <a href="{% url 'a2f_status' %}" class="text-muted text-decoration-none" style="font-size:.85rem;">
+      <i class="bi bi-arrow-left me-1"></i>Annuler et revenir
+    </a>
+
+  </div>
+</div>
+{% endblock %}

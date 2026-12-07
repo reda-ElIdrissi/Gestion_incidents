@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Majal technologies — Connexion</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+
+<style>
+
+*{
+    box-sizing:border-box;
+}
+
+body{
+    background:linear-gradient(135deg,#1B3A6B 0%,#0f2347 55%,#C8922A 100%);
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    padding:20px;
+    font-family:'Segoe UI',sans-serif;
+}
+
+.login-wrap{
+    width:100%;
+    max-width:450px;
+}
+
+.login-card{
+    background:#fff;
+    border-radius:20px;
+    padding:42px 38px;
+    box-shadow:0 25px 70px rgba(0,0,0,.35);
+}
+
+.brand{
+    text-align:center;
+    margin-bottom:30px;
+}
+
+.brand-logo{
+    font-size:2rem;
+    font-weight:800;
+    color:#1B3A6B;
+}
+
+.brand-logo span{
+    color:#C8922A;
+}
+
+.brand-sub{
+    color:#718096;
+    font-size:.85rem;
+}
+
+.brand-divider{
+    width:50px;
+    height:3px;
+    margin:12px auto 0;
+    background:linear-gradient(90deg,#1B3A6B,#C8922A);
+    border-radius:3px;
+}
+
+.form-label{
+    font-weight:600;
+    color:#4A5568;
+    margin-bottom:6px;
+}
+
+.form-control{
+    border-radius:10px;
+    border:1px solid #CBD5E0;
+}
+
+.input-group-text{
+    background:#F8FAFF;
+}
+
+.btn-login{
+
+    width:100%;
+    border:none;
+    border-radius:12px;
+    padding:13px;
+    color:#fff;
+    font-weight:600;
+
+    background:linear-gradient(135deg,#1B3A6B,#0f2347);
+
+}
+
+.btn-login:hover{
+    opacity:.93;
+}
+
+.security-badge{
+
+    margin-top:25px;
+    background:#F0FDF4;
+    border:1px solid #BBF7D0;
+    border-radius:10px;
+    padding:12px;
+
+    display:flex;
+    gap:10px;
+
+}
+
+.g-recaptcha{
+
+    display:flex;
+    justify-content:center;
+
+}
+
+.alert{
+    border-radius:10px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="login-wrap">
+
+<div class="login-card">
+
+<div class="brand">
+
+<div class="brand-logo">
+
+<span>Majal</span> technologies
+
+</div>
+
+<div class="brand-sub">
+
+Maintenance et supervision des équipements informatiques<br>Ordinateurs fixes et portables, imprimantes et équipements réseau.
+
+</div>
+
+<div class="brand-divider"></div>
+
+</div>
+
+
+{% if messages %}
+
+{% for message in messages %}
+
+<div class="alert alert-danger">
+
+<i class="bi bi-exclamation-triangle-fill me-2"></i>
+
+{{ message }}
+
+</div>
+
+{% endfor %}
+
+{% endif %}
+
+
+<form method="post">
+
+{% csrf_token %}
+
+<div class="mb-3">
+
+<label class="form-label">
+
+Identifiant
+
+</label>
+
+<div class="input-group">
+
+<span class="input-group-text">
+
+<i class="bi bi-person"></i>
+
+</span>
+
+{{ form.username }}
+
+</div>
+
+{% if form.username.errors %}
+
+<div class="text-danger mt-1">
+
+{{ form.username.errors|first }}
+
+</div>
+
+{% endif %}
+
+</div>
+
+
+
+<div class="mb-4">
+
+<label class="form-label">
+
+Mot de passe
+
+</label>
+
+<div class="input-group" id="mdp-group">
+
+<span class="input-group-text">
+
+<i class="bi bi-lock"></i>
+
+</span>
+
+{{ form.password }}
+
+<button
+type="button"
+class="input-group-text"
+onclick="togglePassword()">
+
+<i class="bi bi-eye" id="eye-icon"></i>
+
+</button>
+
+</div>
+
+{% if form.password.errors %}
+
+<div class="text-danger mt-1">
+
+{{ form.password.errors|first }}
+
+</div>
+
+{% endif %}
+
+</div>
+
+
+<div class="mb-4">
+
+<label class="form-label">
+
+<i class="bi bi-shield-check me-1"></i>
+
+Vérification de sécurité
+
+</label>
+
+<div class="text-center">
+
+{{ form.captcha }}
+
+</div>
+
+{% if form.captcha.errors %}
+
+<div class="text-danger mt-2 text-center">
+
+{{ form.captcha.errors|first }}
+
+</div>
+
+{% endif %}
+
+</div>
+
+
+<button class="btn-login" type="submit">
+
+<i class="bi bi-box-arrow-in-right me-2"></i>
+
+Se connecter
+
+</button>
+
+</form>
+
+
+
+<div class="security-badge">
+
+<i class="bi bi-shield-lock-fill fs-4"></i>
+
+<div>
+
+<strong>Connexion sécurisée</strong>
+
+<div style="font-size:.82rem">
+
+Google reCAPTCHA + Authentification à deux facteurs
+
+</div>
+
+</div>
+
+</div>
+
+</div>
+
+</div>
+
+
+<script>
+
+function togglePassword(){
+
+const input=document.querySelector("#mdp-group input");
+
+const eye=document.getElementById("eye-icon");
+
+if(input.type==="password"){
+
+input.type="text";
+
+eye.className="bi bi-eye-slash";
+
+}else{
+
+input.type="password";
+
+eye.className="bi bi-eye";
+
+}
+
+}
+
+</script>
+
+</body>
+</html>
